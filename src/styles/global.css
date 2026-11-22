@@ -421,6 +421,7 @@ main {
   display: grid;
   gap: 3rem;
   align-items: center;
+  min-height: 100svh;
 }
 @media (min-width: 1000px) {
   .process-pin {
