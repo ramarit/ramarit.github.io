@@ -12,6 +12,14 @@ export const timeline: Scene = (root, c) => {
   const items = gsap.utils.toArray<HTMLElement>('[data-tl-item]', root)
   if (!list || !items.length) return
 
+  // Mobile: show items immediately since ScrollTrigger layout differs on mobile
+  if (c.mobile) {
+    for (const item of items) {
+      gsap.set(item, { y: 0, opacity: 1 })
+    }
+    return
+  }
+
   if (line) {
     gsap.fromTo(
       line,
