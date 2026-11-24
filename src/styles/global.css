@@ -1165,6 +1165,11 @@ main {
   line-height: 0.9;
   letter-spacing: -0.02em;
 }
+@media (max-width: 640px) {
+  .contact-big {
+    font-size: clamp(2.2rem, 11.2vw, 4.5rem);
+  }
+}
 .contact-big .char {
   display: inline-block;
 }

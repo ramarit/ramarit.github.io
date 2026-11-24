@@ -6,7 +6,7 @@ export const contact: Scene = (root, c) => {
   if (!big || c.reduce) return
 
   const split = SplitText.create(big, {
-    type: 'chars',
+    type: 'words,chars',
     mask: 'chars',
     charsClass: 'char',
     aria: 'none',
