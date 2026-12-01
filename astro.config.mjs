@@ -6,5 +6,9 @@ export default defineConfig({
   site: 'https://www.ryanamarit.com',
   trailingSlash: 'always',
   integrations: [sitemap({ filter: (page) => !page.includes('/thank-you/') })],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    // Stamped into every page and the client bundle; the router uses it to spot a newer deploy.
+    define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
+  },
 })

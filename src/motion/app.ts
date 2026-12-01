@@ -382,8 +382,32 @@ function setupCursor() {
   document.documentElement.addEventListener('pointerleave', onLeave)
 }
 
+/**
+ * After a deploy, an open tab would client-side navigate into a page whose bundle differs from
+ * the one already running, and both copies would drive ScrollSmoother and the pins at once.
+ * When the incoming page comes from a different build, do a full page load instead.
+ */
+function reloadIfNewBuild(event: Event) {
+  const e = event as Event & { newDocument?: Document; to?: URL; navigationType?: string }
+  const next = e.newDocument?.querySelector<HTMLMetaElement>('meta[name="build-id"]')?.content
+  if (!next || next === __BUILD_ID__ || !e.to) return
+  if (e.navigationType === 'traverse') location.replace(e.to.href)
+  else location.assign(e.to.href)
+  // Never settle, so the router doesn't swap in the new page before the full load takes over.
+  return new Promise<never>(() => {})
+}
+
 function setupRouter() {
   document.addEventListener('astro:before-preparation', (event) => {
+    // Runs regardless of motion settings, so reduced-motion visitors get the same protection.
+    const guarded = event as Event & { loader?: () => Promise<void> }
+    if (guarded.loader) {
+      const load = guarded.loader
+      guarded.loader = async () => {
+        await load()
+        await reloadIfNewBuild(event)
+      }
+    }
     if (reduceMotion()) return
     const withLoader = event as Event & { loader?: () => Promise<void> }
     if (!withLoader.loader) return
