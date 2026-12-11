@@ -736,6 +736,18 @@ main {
   border-radius: 50%;
   background: rgb(0 0 0 / 0.18);
 }
+/* The paint builds the page (scenes/work.ts): while the shader's dots assemble onto the
+   cards, each screenshot develops out of a dot screen whose dots grow (--dev 0→1) until they
+   merge into the full image. Only with WebGL and motion; otherwise it's simply shown. */
+.has-gl .work.is-assembling .work-card:not(.is-developed) .work-cover .shot {
+  --dot: calc(var(--dev, 1) * 72%);
+  mask-image: radial-gradient(circle, #000 var(--dot), transparent calc(var(--dot) + 0.6px));
+  mask-size: 11px 11px;
+  mask-position: center;
+}
+.has-gl .work.is-assembling .work-card:not(.is-developed) .work-cover .art {
+  opacity: calc(0.25 + var(--dev, 1) * 0.75);
+}
 .work-cover .shot img {
   display: block;
   width: 100%;

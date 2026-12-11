@@ -1,4 +1,73 @@
 import { gsap, ScrollTrigger, finePointer, type Scene } from '../core'
+import { getField, type Field } from '../gl/field'
+
+/**
+ * The paint builds the page: scrolling into Work, the shader's dots close in on the cards'
+ * outlines, and each card's screenshot develops out of a dot screen as it arrives
+ * (CSS reads --dev, 0→1). Scrolling out releases the dots back into paint.
+ */
+function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) {
+  const horizontal = !!pin
+  let enter = 0
+  let leave = 0
+  const enterTrigger = ScrollTrigger.create({
+    trigger: root,
+    start: 'top 85%',
+    end: 'top 10%',
+    onUpdate: (self) => (enter = self.progress),
+  })
+  // Release once the cards are done. With a pin, the section's own bottom doesn't include
+  // the pinned scroll distance, so measure from the end of the pin instead.
+  const leaveTrigger = ScrollTrigger.create({
+    ...(pin
+      ? { start: () => pin.end, end: () => pin.end + window.innerHeight * 0.65 }
+      : { trigger: root, start: 'bottom 70%', end: 'bottom 5%' }),
+    onUpdate: (self) => (leave = self.progress),
+  })
+
+  let bound: Field | null = null
+  const last = new Map<HTMLElement, number>()
+  const tick = () => {
+    const field = getField()
+    if (field && field !== bound) {
+      field.setTargets(cards)
+      bound = field
+    }
+    const amount = enter * (1 - leave)
+    if (field) field.state.assemble = amount
+
+    // Each card develops as it reaches the reading area, and never before the dots land.
+    const w = window.innerWidth
+    const h = window.innerHeight
+    for (const card of cards) {
+      const r = card.getBoundingClientRect()
+      const arrive = horizontal
+        ? (w - r.left) / (w * 0.45)
+        : (h - r.top) / (h * 0.55)
+      const dev = gsap.utils.clamp(0, 1, Math.min(arrive, enter * 1.15))
+      const rounded = Math.round(dev * 100) / 100
+      if (last.get(card) === rounded) continue
+      last.set(card, rounded)
+      card.style.setProperty('--dev', String(rounded))
+      card.classList.toggle('is-developed', rounded >= 1)
+    }
+  }
+  gsap.ticker.add(tick)
+  root.classList.add('is-assembling')
+
+  return () => {
+    gsap.ticker.remove(tick)
+    enterTrigger.kill()
+    leaveTrigger.kill()
+    root.classList.remove('is-assembling')
+    for (const card of cards) {
+      card.style.removeProperty('--dev')
+      card.classList.remove('is-developed')
+    }
+    const field = getField()
+    if (field) field.setTargets([])
+  }
+}
 
 /**
  * Selected work: pinned horizontal scroll on desktop, batched fades on mobile.
@@ -10,7 +79,10 @@ export const work: Scene = (root, c) => {
   const cards = gsap.utils.toArray<HTMLElement>('[data-work-card]', root)
   if (!pin || !track || !cards.length) return
 
+  if (c.reduce) return
+
   if (c.mobile) {
+    const release = assemble(root, cards)
     gsap.set(cards, { opacity: 0, y: 60 }) // opacity, not autoAlpha: keep cards in the a11y tree
     ScrollTrigger.batch(cards, {
       start: 'top 88%',
@@ -18,7 +90,7 @@ export const work: Scene = (root, c) => {
       onEnter: (batch) =>
         gsap.to(batch, { opacity: 1, y: 0, duration: 1, stagger: 0.12, ease: 'paint' }),
     })
-    return
+    return release
   }
 
   if (!c.desktop) return
@@ -42,6 +114,8 @@ export const work: Scene = (root, c) => {
     },
   })
 
+  const release = assemble(root, cards, scrollTween.scrollTrigger)
+
   for (const card of cards) {
     const art = card.querySelector<HTMLElement>('[data-parallax]')
     if (!art) continue
@@ -62,9 +136,9 @@ export const work: Scene = (root, c) => {
     )
   }
 
-  if (!finePointer()) return
+  if (!finePointer()) return release
 
-  const cleanups: (() => void)[] = []
+  const cleanups: (() => void)[] = [release]
   for (const card of cards) {
     gsap.set(card, { transformPerspective: 1000 })
     const rotateXTo = gsap.quickTo(card, 'rotationX', { duration: 0.5, ease: 'power3.out' })

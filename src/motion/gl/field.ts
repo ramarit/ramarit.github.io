@@ -1,10 +1,12 @@
-import { Renderer, Program, Mesh, Triangle, Vec3 } from 'ogl'
+import { Renderer, Program, Mesh, Triangle, Vec3, Vec4 } from 'ogl'
 import { gsap } from '../core'
 
 /**
  * The paint field: a fixed, full-screen shader behind every page.
  * Domain-warped noise reads as wet paint; the cursor drags a brush trail through it;
  * `structure` (0→1) quantizes it into a dot grid, which is the "code" half of canvas → code.
+ * `assemble` (0→1) makes the paint build the page: a ring of dots closes in on the layout
+ * targets (e.g. the work cards) and lands on their outlines, so the grid becomes the UI.
  */
 
 const vertex = /* glsl */ `
@@ -15,6 +17,7 @@ void main() { vUv = uv; gl_Position = vec4(position, 0.0, 1.0); }
 `
 
 const TRAIL = 14
+const RECTS = 6
 
 const fragment = /* glsl */ `
 precision highp float;
@@ -29,6 +32,8 @@ uniform vec3 uC1;
 uniform vec3 uC2;
 uniform vec3 uC3;
 uniform vec2 uLum; // contrast guard: [min, max] relative luminance the field may reach
+uniform vec4 uRects[${RECTS}]; // layout targets in uv: x0, y0, x1, y1 (empty when x1 <= x0)
+uniform float uAssemble;
 varying vec2 vUv;
 
 vec2 hash(vec2 p) {
@@ -42,6 +47,11 @@ float noise(vec2 p) {
   return mix(mix(dot(hash(i), f), dot(hash(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x),
              mix(dot(hash(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)), dot(hash(i + vec2(1.0)), f - vec2(1.0)), u.x), u.y);
 }
+// Signed distance to a rounded box (centre c, half-size b, corner radius r).
+float sdBox(vec2 p, vec2 c, vec2 b, float r) {
+  vec2 q = abs(p - c) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
 float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
@@ -54,9 +64,31 @@ void main() {
   float aspect = uRes.x / uRes.y;
   vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
 
+  // Assembling the page forces the grid on; otherwise Process drives it.
+  float structure = max(uStructure, uAssemble * 0.95);
+
   // Structure: snap sample points to a grid of cells.
-  float cells = mix(260.0, 46.0, uStructure);
-  vec2 q = mix(p, (floor(p * cells) + 0.5) / cells, step(0.01, uStructure));
+  float cells = mix(260.0, 46.0, structure);
+  vec2 q = mix(p, (floor(p * cells) + 0.5) / cells, step(0.01, structure));
+
+  // Layout targets: distance from this cell to the nearest one. Measured from the cell
+  // centre, so the outline is drawn in whole dots.
+  float dRect = 10.0;
+  if (uAssemble > 0.001) {
+    for (int i = 0; i < ${RECTS}; i++) {
+      vec4 r = uRects[i];
+      if (r.z <= r.x) continue;
+      vec2 a = (r.xy - 0.5) * vec2(aspect, 1.0);
+      vec2 b = (r.zw - 0.5) * vec2(aspect, 1.0);
+      dRect = min(dRect, sdBox(q, (a + b) * 0.5, abs(b - a) * 0.5, 0.025));
+    }
+  }
+  // A ring that starts wide and contracts onto the outlines as uAssemble reaches 1.
+  // It settles just outside the edge, so it frames the card rather than sitting under it.
+  float ringAt = 0.016 + (1.0 - uAssemble) * 0.32;
+  float ring = uAssemble > 0.001 ? exp(-pow((dRect - ringAt) * 52.0, 2.0)) * smoothstep(0.0, 0.25, uAssemble) : 0.0;
+  // Paint drains from open space and gathers around the targets.
+  float near = 1.0 - smoothstep(0.0, 0.22, dRect);
 
   // Brush trail: each point pushes and inks the paint around it.
   vec2 warp = vec2(0.0);
@@ -80,13 +112,18 @@ void main() {
   col = mix(col, uC2, smoothstep(0.25, 0.85, n2 + ink * 0.5) * 0.75);
   col = mix(col, uC3, smoothstep(0.35, 1.1, ink + n * 0.4) * 0.9);
 
+  if (uAssemble > 0.001) {
+    col = mix(col, uBg, uAssemble * 0.6 * (1.0 - near));
+    col = mix(col, uC3, ring * 0.6);
+  }
+
   // Dots: inside each cell, a disc whose size follows the paint's brightness.
-  if (uStructure > 0.01) {
+  if (structure > 0.01) {
     vec2 cell = fract(p * cells) - 0.5;
     float lum = dot(col - uBg, vec3(0.299, 0.587, 0.114));
-    float r = 0.08 + clamp(lum * 1.6, 0.0, 0.42);
+    float r = 0.08 + clamp(lum * 1.6, 0.0, 0.42) + ring * 0.08;
     float m = smoothstep(r, r - 0.06, length(cell));
-    col = mix(col, mix(uBg, col * 1.15, m), uStructure);
+    col = mix(col, mix(uBg, col * 1.15, m), structure);
   }
 
   float vig = smoothstep(1.25, 0.15, length(p));
@@ -129,7 +166,9 @@ function hex(h: string) {
 
 export type Field = {
   /** Live uniforms other modules tween with GSAP. */
-  state: { structure: number; intensity: number; vel: number }
+  state: { structure: number; intensity: number; vel: number; assemble: number }
+  /** Elements the dots assemble onto (up to RECTS; their live rects are read each frame). */
+  setTargets: (els: HTMLElement[]) => void
   setTheme: (theme: 'dark' | 'light') => void
   destroy: () => void
 }
@@ -173,11 +212,29 @@ export function createField(host: HTMLElement): Field | null {
     uC2: { value: hex(p.c2) },
     uC3: { value: hex(p.c3) },
     uLum: { value: [...p.lum] },
+    uRects: { value: Array.from({ length: RECTS }, () => new Vec4(0, 0, 0, 0)) },
+    uAssemble: { value: 0 },
   }
   const program = new Program(gl, { vertex, fragment, uniforms })
   const mesh = new Mesh(gl, { geometry: new Triangle(gl), program })
 
-  const state = { structure: 0, intensity: 0.9, vel: 0 }
+  const state = { structure: 0, intensity: 0.9, vel: 0, assemble: 0 }
+  let targets: HTMLElement[] = []
+
+  // Read the targets' on-screen boxes into uv space; skip ones off screen so the
+  // nearest visible cards get the slots.
+  const syncRects = () => {
+    const w = window.innerWidth
+    const h = window.innerHeight
+    let slot = 0
+    for (const el of targets) {
+      if (slot >= RECTS) break
+      const r = el.getBoundingClientRect()
+      if (r.right < -w * 0.25 || r.left > w * 1.25 || r.bottom < -h * 0.25 || r.top > h * 1.25) continue
+      uniforms.uRects.value[slot++].set(r.left / w, 1 - r.bottom / h, r.right / w, 1 - r.top / h)
+    }
+    for (; slot < RECTS; slot++) uniforms.uRects.value[slot].set(0, 0, 0, 0)
+  }
 
   const resize = () => {
     renderer.setSize(window.innerWidth, window.innerHeight)
@@ -209,6 +266,8 @@ export function createField(host: HTMLElement): Field | null {
     uniforms.uStructure.value = state.structure
     uniforms.uIntensity.value = state.intensity
     uniforms.uVel.value += (state.vel - uniforms.uVel.value) * 0.08
+    uniforms.uAssemble.value += (state.assemble - uniforms.uAssemble.value) * 0.12
+    if (uniforms.uAssemble.value > 0.001 && targets.length) syncRects()
     renderer.render({ scene: mesh })
   }
   gsap.ticker.add(tick)
@@ -234,6 +293,10 @@ export function createField(host: HTMLElement): Field | null {
 
   instance = {
     state,
+    setTargets(els) {
+      targets = els
+      if (!els.length) state.assemble = 0
+    },
     setTheme,
     destroy() {
       gsap.ticker.remove(tick)
