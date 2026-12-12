@@ -491,9 +491,9 @@ main {
 
 /* Motion: one pinned screen. The heading top-left, the step text pinned bottom-left (the panels
    share one grid cell and crossfade), the big numbers sliding sideways behind, and the 3D canvas
-   over the whole screen. The card is placed by two invisible boxes: the sketch spot (in the left
-   column) and the stage spot (right); gl/card.ts reads their boxes and fits the card into them,
-   so where it sits at any size is decided here, in CSS. */
+   over the whole screen. The card is placed by an invisible box, the stage spot (right);
+   gl/card.ts reads it and fits the card into it, so where it sits at any size is decided here,
+   in CSS. */
 .js-motion .process {
   padding-block: 0;
 }
@@ -527,6 +527,21 @@ main {
   max-width: none;
   margin: 0;
 }
+/* Glitch frames (gl/card.ts): the drawing's colour splits and scanlines roll over it. */
+.js-motion .process-stage.is-glitch canvas {
+  filter: drop-shadow(5px 0 0 rgb(255 0 90 / 0.55)) drop-shadow(-5px 0 0 rgb(0 210 255 / 0.55));
+}
+.js-motion .process-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.14) 0 1px, transparent 1px 3px);
+}
+.js-motion .process-stage.is-glitch::after {
+  opacity: 1;
+}
 .js-motion .process-stage.is-3d canvas {
   display: block;
   width: 100%;
@@ -551,12 +566,6 @@ main {
   position: absolute;
   visibility: hidden;
   pointer-events: none;
-}
-.js-motion .process-spot-sketch {
-  left: var(--gutter);
-  width: var(--col);
-  top: calc(var(--head-top) + clamp(6.5rem, 21svh, 13rem));
-  bottom: calc(var(--copy-bottom) + clamp(9rem, 25svh, 14rem));
 }
 .js-motion .process-spot-stage {
   left: 40vw;
@@ -634,22 +643,13 @@ main {
   transform-origin: left;
   transform: scaleX(0);
 }
-/* Portrait and narrow screens: the copy across the bottom; the sketch starts small near the
-   heading and the stage is the middle of the screen. */
+/* Portrait and narrow screens: the copy across the bottom; the stage is the middle of the screen. */
 @media (max-aspect-ratio: 1/1), (max-width: 760px) {
   .js-motion .process-pin {
     --col: min(calc(100vw - 2 * var(--gutter)), 34rem);
   }
   .js-motion .process-head .h-section {
     font-size: clamp(2rem, min(9vw, 7svh), 4rem);
-  }
-  .js-motion .process-spot-sketch {
-    left: auto;
-    right: var(--gutter);
-    width: 36vw;
-    top: calc(var(--head-top) + 0.25rem);
-    bottom: auto;
-    height: clamp(6rem, 17svh, 11rem);
   }
   .js-motion .process-spot-stage {
     left: 0;
@@ -677,9 +677,6 @@ main {
   }
   .js-motion .process-body {
     font-size: 0.95rem;
-  }
-  .js-motion .process-spot-sketch {
-    display: none;
   }
 }
 

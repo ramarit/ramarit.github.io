@@ -1,25 +1,18 @@
 import { Renderer, Camera, Transform, Program, Mesh, Geometry, Plane, Texture, Vec3, GLTFLoader } from 'ogl'
 
 /**
- * The Process card: a drawing becomes code, and the code becomes the product.
+ * The Process card: one drawing, worked up until it's a render.
  *
- * A model built in Blender (scripts/blender/process_card.py) plays the four steps as beats that
- * follow each other rather than blur together. `phase` runs 0 → 3; between two steps, the local
- * progress m (0 → 1) is split into windows, one action at a time:
+ * A model built in Blender (scripts/blender/process_card.py) sits on the stage from the start;
+ * scrolling (`phase` 0 → 3) takes it through the stages an illustrator would, each one a drawing
+ * of the final render (its light and shade decide where the pencil goes):
  *
- *   Sketch      a boiling pencil drawing, plus construction lines that keep being redrawn
- *   → move 1    anticipate, arc across to the stage, squash on landing · the pencil cleans up ·
- *               the construction lines straighten into a grid · the layers lift, one by one
- *   Structure   the layers float on the grid
- *   → move 2    each layer is painted · they sink home, one by one · the face becomes an editor
- *   Code        the component's real code types out (syntax-coloured, with a caret)
- *   → move 3    the code finishes · each line pops out as the part it describes · the final
- *               look renders in tile by tile, noisy then clean, like Blender's render buckets ·
- *               the browser window is drawn on around it · the camera pushes in
- *   Ship        a studio render (Blender matcaps) on a turntable; parts parallax with the cursor
- *
- * Until the render lands, everything animates on twos (12 fps), like hand-drawn animation;
- * the finished render runs at full frame rate.
+ *   Sketch      loose blue pencil, doubled strokes, hatching for the shading; it boils on twos
+ *   Structure   the lines tighten into graphite, the shading becomes a four-value study, and
+ *               the layers lift off the card one by one over the construction grid
+ *   Code        flat colour, part by part; the card's face is an editor typing the component
+ *   Ship        each part pops out of its line of code; the render converges out of noise like
+ *               a path tracer; a browser window is drawn on around it; a turntable on full frames
  */
 
 export type CardStage = {
@@ -71,59 +64,73 @@ precision highp float;
 uniform sampler2D uMatcap;  // R diffuse, G glossy, B satin: studio light rendered in Blender
 uniform sampler2D uCodeMap; // the editor, typed out (base part only)
 uniform vec3 uColor;
-uniform vec3 uAccent;
+uniform vec3 uPaper;        // the page
+uniform vec3 uPencil;       // the blue pencil of the first sketch
+uniform vec3 uGraphite;
 uniform vec2 uHalf;         // the part's half width/height
 uniform float uFill;
 uniform float uCode;        // 0 → 1: this face shows the editor
 uniform float uGloss;       // 1 glossy, 0 satin
 uniform float uShine;
-uniform float uRender;      // 0 → 1: tiles rendered so far
-uniform vec4 uBox;          // the render region on screen, in drawing-buffer pixels
+uniform float uTone;        // 0 → 1: pencil hatching → graphite value study
+uniform float uColorize;    // 0 → 1: value study → flat colour
+uniform float uRender;      // 0 → 1: flat colour → the render, converging out of noise
+uniform float uTime;        // stepped: each step is a new drawing
+uniform float uDpr;
 varying vec3 vNormal;
 varying vec3 vObjNormal;
 varying vec3 vLocal;
 varying float vAO;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-const vec2 TILES = vec2(5.0, 6.0);
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
 void main() {
   vec3 n = normalize(vNormal);
   float ao = mix(0.45, 1.0, smoothstep(0.15, 0.95, vAO));
 
-  // Paint: flat cel colour in two tones (lit / shade), like ink-and-paint.
-  float key = max(dot(n, normalize(vec3(-0.45, 0.65, 0.9))), 0.0);
-  vec3 paint = uColor * mix(0.82, 1.0, step(0.45, key)) * mix(0.82, 1.0, ao);
-
-  // The editor, on the front face only.
-  vec2 uv = vLocal.xy / max(uHalf, vec2(0.01)) * 0.5 + 0.5;
-  vec3 code = texture2D(uCodeMap, uv).rgb;
-  paint = mix(paint, code, uCode * step(0.5, vObjNormal.z));
-
-  // Render: the part's colour lit by the Blender matcap, plus its reflections and a sheen.
+  // The finished look: the part's colour lit by the Blender matcap, plus reflections and a sheen.
   vec3 mc = texture2D(uMatcap, n.xy * 0.48 + 0.5).rgb;
   float spec = mix(mc.b, mc.g, uGloss);
   vec3 real = uColor * (0.1 + 0.95 * mc.r) * ao + spec * 0.85;
   float band = vLocal.x * 0.55 + vLocal.y * 0.35 - (uShine * 5.0 - 2.5);
   real += smoothstep(0.16, 0.0, abs(band)) * 0.18 * step(0.001, uShine) * (0.4 + 0.6 * uGloss);
 
-  // Render buckets: tiles over the render region, top-left first, row by row. A tile being
-  // rendered resolves from noise (more samples, fewer gaps) and shows corner brackets.
-  vec2 cell = (gl_FragCoord.xy - uBox.xy) / max(uBox.zw - uBox.xy, vec2(1.0)) * TILES;
-  vec2 tile = clamp(floor(cell), vec2(0.0), TILES - 1.0);
-  float order = ((TILES.y - 1.0 - tile.y) * TILES.x + tile.x) / (TILES.x * TILES.y);
-  float local = clamp((uRender - order) * TILES.x * TILES.y, 0.0, 1.0);
-  // (hash() lands on exactly 0 for ~1/256 pixels in float32, so offset it: no specks at 0.)
-  float done = step(hash(floor(gl_FragCoord.xy) * 0.731) + 0.002, local * local);
-  vec3 col = mix(paint, real, done);
-  vec2 f = fract(cell);
-  float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-  float corner = step(0.78, max(abs(f.x - 0.5), abs(f.y - 0.5)) * 2.0) * step(0.72, min(abs(f.x - 0.5), abs(f.y - 0.5)) * 2.0);
-  float working = step(0.001, local) * step(local, 0.999);
-  col = mix(col, uAccent, working * corner * step(edge, 0.035));
+  // Every earlier stage is a drawing *of that render*: how far each pixel of it is from the
+  // paper is how much pencil goes down there.
+  float value = clamp(abs(luma(real) - luma(uPaper)) * 1.3, 0.0, 1.0);
+  vec2 fc = gl_FragCoord.xy / uDpr;
+  float grain = hash(floor(fc * 0.8));
 
-  gl_FragColor = vec4(col, uFill);
+  // 1. Pencil: hatching on the page (screen space), cross-hatched in the darks, redrawn on
+  //    every boil with a slightly different hand.
+  float j = hash(vec2(uTime, 3.1)) * 9.0;
+  float w = sin(fc.y * 0.09 + uTime * 4.0) * 0.9;
+  float h1 = abs(fract((fc.x + fc.y + w + j) / 7.0) - 0.5) * 2.0;
+  float h2 = abs(fract((fc.x - fc.y - w + j * 0.6) / 7.0) - 0.5) * 2.0;
+  float hatch = max(step(h1, value * 0.5), step(h2, (value - 0.5) * 0.7)) * mix(0.5, 1.0, grain);
+  vec4 sketch = vec4(uPencil, hatch * 0.5);
+
+  // 2. Value study: a graphite wash in four values, on grainy paper.
+  float v = floor(value * 4.0 + 0.5) / 4.0;
+  vec4 study = vec4(mix(uPaper, uGraphite, v * 0.8) + (grain - 0.5) * 0.05, 0.95);
+
+  // 3. Flat colour: two-tone cel paint, and the editor on the card's face.
+  float key = max(dot(n, normalize(vec3(-0.45, 0.65, 0.9))), 0.0);
+  vec3 paint = uColor * mix(0.82, 1.0, step(0.45, key)) * mix(0.82, 1.0, ao);
+  vec2 uv = vLocal.xy / max(uHalf, vec2(0.01)) * 0.5 + 0.5;
+  paint = mix(paint, texture2D(uCodeMap, uv).rgb, uCode * step(0.5, vObjNormal.z));
+
+  // 4. Render, converging like a path tracer: big noisy samples that get smaller and settle.
+  float size = mix(12.0, 1.0, uRender);
+  // (+0.002: hash() lands on exactly 0 for a few cells in float32, which would always pass.)
+  float sampled = step(hash(floor(gl_FragCoord.xy / size) * 0.731 + floor(uRender * 10.0) * 7.0) + 0.002, uRender * uRender * 1.15);
+  vec3 noisy = real + (hash(gl_FragCoord.xy + uTime * 61.0) - 0.5) * 0.3 * (1.0 - uRender);
+  vec4 colour = vec4(mix(paint, noisy, sampled), 1.0);
+
+  vec4 col = mix(sketch, study, uTone);
+  col = mix(col, colour, uColorize);
+  gl_FragColor = vec4(col.rgb, col.a * uFill);
 }
 `
 
@@ -134,6 +141,7 @@ attribute vec3 other;
 attribute float side;
 attribute float draw;
 attribute float rnd;
+attribute float pass;
 uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
 uniform vec2 uRes;
@@ -141,13 +149,15 @@ uniform float uWidth;
 uniform float uWobble;
 uniform float uTime;   // stepped: each step is a new drawing (the boil)
 uniform float uOvershoot;
+uniform float uLoose;  // 1: sketchy, two strokes that disagree; 0: one clean line
 varying float vDraw;
+varying float vPass;
 
 vec3 wobble(vec3 p) {
   // A hand that isn't steady: drift along the stroke, continuous along it so curves stay
   // whole, with a new phase for every drawing.
-  float k = uTime * 1.7;
-  return p + uWobble * 0.02 * vec3(
+  float k = uTime * 1.7 + pass * 2.3;
+  return p + uWobble * (0.02 + pass * uLoose * 0.025) * vec3(
     sin(p.y * 7.0 + p.x * 2.0 + k),
     sin(p.x * 6.0 - p.y * 3.0 - k * 1.3),
     0.0
@@ -156,6 +166,7 @@ vec3 wobble(vec3 p) {
 
 void main() {
   vDraw = draw;
+  vPass = pass;
   vec4 a = projectionMatrix * modelViewMatrix * vec4(wobble(position), 1.0);
   vec4 b = projectionMatrix * modelViewMatrix * vec4(wobble(other), 1.0);
   vec2 sa = a.xy / a.w * uRes;
@@ -177,10 +188,12 @@ precision highp float;
 uniform vec3 uColor;
 uniform float uAlpha;
 uniform float uDraw;
+uniform float uLoose;
 varying float vDraw;
+varying float vPass;
 void main() {
   if (vDraw > uDraw) discard;
-  gl_FragColor = vec4(uColor, uAlpha);
+  gl_FragColor = vec4(uColor, uAlpha * mix(1.0, uLoose * 0.55, vPass));
 }
 `
 
@@ -214,8 +227,9 @@ function linesGeometry(gl: Renderer['gl'], segs: Seg[], order: (a: number[], b: 
   const side: number[] = []
   const draw: number[] = []
   const rnd: number[] = []
+  const pass: number[] = []
   const idx: number[] = []
-  segs.forEach(([A, B], i) => {
+  for (const k of [0, 1]) segs.forEach(([A, B], i) => {
     const d = order(A, B, i)
     const r = Math.random()
     const base = position.length / 3
@@ -230,6 +244,7 @@ function linesGeometry(gl: Renderer['gl'], segs: Seg[], order: (a: number[], b: 
       side.push(s)
       draw.push(d)
       rnd.push(r)
+      pass.push(k)
     }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
   })
@@ -239,6 +254,7 @@ function linesGeometry(gl: Renderer['gl'], segs: Seg[], order: (a: number[], b: 
     side: { size: 1, data: new Float32Array(side) },
     draw: { size: 1, data: new Float32Array(draw) },
     rnd: { size: 1, data: new Float32Array(rnd) },
+    pass: { size: 1, data: new Float32Array(pass) },
     index: { data: new Uint32Array(idx) },
   })
 }
@@ -337,14 +353,19 @@ const LIFT: Record<string, number> = { thumb: 0.5, title: 0.8, line1: 1.0, line2
 const GLOSSY = new Set(['base', 'title', 'line1', 'line2', 'button', 'browser'])
 
 // What has to fit inside each spot, in world units.
-const CARD = { w: 1.7, h: 2.1 }
 const STAGE = { w: 3.1, h: 2.9 }
 
 export async function createCardStage(
   canvas: HTMLCanvasElement,
   urls: { model: string; matcap: string },
-  spots: { sketch: HTMLElement | null; stage: HTMLElement },
+  spots: { stage: HTMLElement },
 ): Promise<CardStage | null> {
+  // A canvas keeps one context for life, so every stage gets its own: two stages (one being torn
+  // down while the next loads) must never share a context the first one is about to lose.
+  const fresh = canvas.cloneNode(false) as HTMLCanvasElement
+  canvas.replaceWith(fresh)
+  canvas = fresh
+
   let renderer: Renderer
   try {
     renderer = new Renderer({ canvas, dpr: Math.min(window.devicePixelRatio, 2), alpha: true, antialias: true })
@@ -352,7 +373,7 @@ export async function createCardStage(
     return null
   }
   const gl = renderer.gl
-  if (!gl) return null
+  if (!gl || gl.isContextLost()) return null
   gl.clearColor(0, 0, 0, 0)
 
   const camera = new Camera(gl, { fov: 26, near: 0.1, far: 80 })
@@ -495,6 +516,7 @@ export async function createCardStage(
         uWobble: { value: 1 },
         uTime: { value: 0 },
         uOvershoot: { value: 1 },
+        uLoose: { value: 1 },
       },
     })
 
@@ -510,7 +532,6 @@ export async function createCardStage(
   // ── Parts ──
   type Part = { name: string; node: Transform; home: Vec3; solid: Program; line: Program; order: number }
   const parts: Part[] = []
-  const box = { min: [0, 0], max: [1, 1] }
   const nodes = (gltf.nodes as (Transform & { name?: string })[]).filter((n) => n && n.name)
   nodes.forEach((node, i) => {
     const name = node.name as string
@@ -531,14 +552,19 @@ export async function createCardStage(
         uMatcap: { value: matcap },
         uCodeMap: { value: codeTex },
         uColor: { value: new Vec3(1, 1, 1) },
-        uAccent: { value: new Vec3() },
+        uPaper: { value: new Vec3() },
+        uPencil: { value: new Vec3() },
+        uGraphite: { value: new Vec3() },
         uHalf: { value: [Math.max(0.01, (b.max.x - b.min.x) / 2), Math.max(0.01, (b.max.y - b.min.y) / 2)] },
         uFill: { value: 0 },
         uCode: { value: 0 },
         uGloss: { value: GLOSSY.has(name) ? 1 : 0 },
         uShine: { value: 0 },
+        uTone: { value: 0 },
+        uColorize: { value: 0 },
         uRender: { value: 0 },
-        uBox: { value: [0, 0, 1, 1] },
+        uTime: { value: 0 },
+        uDpr: { value: 1 },
       },
     })
     for (const m of meshes) m.program = solid
@@ -563,7 +589,6 @@ export async function createCardStage(
   // Spots, in world units on the card's plane (z = 0). Read on resize: both are pinned with the
   // canvas, so their boxes relative to it don't change while scrolling.
   type Spot = { x: number; y: number; scale: number }
-  let spotSketch: Spot = { x: 0, y: 0, scale: 1 }
   let spotStage: Spot = { x: 0, y: 0, scale: 1 }
   let size = [1, 1]
   const toSpot = (el: HTMLElement, frame: DOMRect, fit: { w: number; h: number }): Spot => {
@@ -584,28 +609,10 @@ export async function createCardStage(
     camera.updateMatrixWorld()
     size = [w, h]
     spotStage = toSpot(spots.stage, frame, STAGE)
-    const sketchShown = spots.sketch && getComputedStyle(spots.sketch).display !== 'none'
-    spotSketch = sketchShown ? toSpot(spots.sketch!, frame, CARD) : { ...spotStage, scale: spotStage.scale * 0.6 }
   }
   const ro = new ResizeObserver(resize)
   ro.observe(canvas.parentElement!)
   resize()
-
-  // The render region on screen: the box around the card and browser, projected.
-  const corner = new Vec3()
-  const measureBox = () => {
-    pose.updateMatrixWorld()
-    box.min = [Infinity, Infinity]
-    box.max = [-Infinity, -Infinity]
-    for (const x of [-1.4, 1.4]) for (const y of [-1.3, 1.35]) for (const z of [-0.4, 0.4]) {
-      corner.set(x, y, z).applyMatrix4(pose.worldMatrix)
-      camera.project(corner)
-      const px = (corner.x * 0.5 + 0.5) * size[0] * renderer.dpr
-      const py = (corner.y * 0.5 + 0.5) * size[1] * renderer.dpr
-      box.min = [Math.min(box.min[0], px), Math.min(box.min[1], py)]
-      box.max = [Math.max(box.max[0], px), Math.max(box.max[1], py)]
-    }
-  }
 
   const themeObserver = new MutationObserver(readPalette)
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -615,6 +622,11 @@ export async function createCardStage(
   const tilt = { x: 0, y: 0 }
   let spin = 0
   let codeStart: number | null = null
+  // Glitches: while a move is under way, now and then the drawing flashes another of its stages
+  // for a few frames, torn and colour-split like a bad tape. At most ~2 a second (well under the
+  // 3-flashes-a-second limit), and only on the drawing, never the whole screen.
+  const glitch = { until: 0, next: 0, look: 0 }
+  let glitchStyle = ''
   const start = performance.now()
 
   const frame = () => {
@@ -626,20 +638,16 @@ export async function createCardStage(
     const m2 = clamp01(p - 1) // Structure → Code
     const m3 = clamp01(p - 2) // Code → Ship
 
-    // Render buckets: the final look arrives tile by tile.
+    // The render converges out of noise.
     const render = clamp01((m3 - 0.45) / 0.4)
     // On twos until the render lands: the clock (and so every pose and the boil) steps at 12 fps.
     const hand = render < 0.5
     const time = hand ? Math.floor(now * 12) / 12 : now
     const boil = hand ? Math.floor(now * 8) / 8 : 0
 
-    // ── Move 1 beats: travel (0–.5) · land (.4–.55) · clean up (.5–.7) · lift (.62–1) ──
-    const t = clamp01(m1 / 0.5)
-    const antic = t > 0 && t < 0.3 ? Math.sin(clamp01(t / 0.18) * Math.PI) * 0.07 * (1 - smooth(0.12, 0.3, t)) : 0
-    const travel = backOut(smooth(0.1, 1, t), 1.2) - antic
-    const speed = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0
-    const land = m1 > 0.42 && m1 < 0.58 ? Math.sin(((m1 - 0.42) / 0.16) * Math.PI) : 0
-    const clean = smooth(0.5, 0.7, m1)
+    // ── Move 1 beats: the lines tighten (.1–.6) · the shading becomes a value study, part
+    //    by part (.15–.7) · the layers lift, one by one (.62–1) ──
+    const clean = smooth(0.1, 0.6, m1)
     const structureHold = smooth(0.8, 1, m1) * (1 - smooth(0, 0.3, m2))
 
     // ── Move 2 beats: paint (0–.45, staggered) · sink home (.25–.75) · editor (.55–.75) ──
@@ -663,15 +671,29 @@ export async function createCardStage(
     const hot = popping >= 0 ? PART_LINE[ORDER[popping]] : -1
     drawCode(Math.min(typed, CODE_CHARS), Math.floor(now * 2) % 2 === 0 || typed < CODE_CHARS, hot)
 
-    // ── Rig: position and size from the spots, the travel arc, stretch and squash ──
-    const x = mix(spotSketch.x, spotStage.x, travel)
-    const y = mix(spotSketch.y, spotStage.y, travel) + Math.sin(clamp01(travel) * Math.PI) * 0.5
+    const moving = [m1, m2, m3].some((m) => m > 0.04 && m < 0.96)
+    if (moving && now > glitch.next && Math.random() < 0.05 + Math.abs(state.vel) * 0.2) {
+      glitch.until = now + 0.05 + Math.random() * 0.09
+      glitch.next = glitch.until + 0.45 + Math.random() * 0.5
+      glitch.look = Math.floor(Math.random() * 4)
+    }
+    const glitching = now < glitch.until
+    const style = glitching
+      ? `translate(${Math.round((Math.random() - 0.5) * 18)}px, ${Math.round((Math.random() - 0.5) * 4)}px)|inset(${Math.round(Math.random() * 40)}% 0 ${Math.round(Math.random() * 40)}% 0)`
+      : ''
+    if (style !== glitchStyle) {
+      glitchStyle = style
+      const [transform = '', clip = ''] = style.split('|')
+      canvas.style.transform = transform
+      canvas.style.clipPath = clip
+      canvas.parentElement?.classList.toggle('is-glitch', glitching)
+    }
+
+    // ── Rig: in the stage spot from the first line; a small push in as the render lands ──
     const push = 1 + 0.05 * Math.sin(Math.PI * smooth(0.82, 1, m3))
-    const scale = mix(spotSketch.scale, spotStage.scale, clamp01(travel)) * push
-    const stretch = 1 + speed * 0.14 - land * 0.1
-    rig.position.set(x, y, 0)
-    rig.scale.set(scale / Math.sqrt(stretch), scale * stretch, scale)
-    rig.rotation.z = -speed * 0.12 * Math.sign(spotStage.x - spotSketch.x || 1)
+    const scale = spotStage.scale * push
+    rig.position.set(spotStage.x, spotStage.y, 0)
+    rig.scale.set(scale, scale, scale)
 
     // ── Pose: slight angle → three-quarter for the layers → face on to read the code →
     //    turntable for the render ──
@@ -696,14 +718,13 @@ export async function createCardStage(
     browser.visible = m3 > 0.55
 
     shadowProgram.uniforms.uAlpha.value = smooth(0.7, 1, m3)
-    measureBox()
-    const boxValue = [box.min[0], box.min[1], box.max[0], box.max[1]]
     const res = [(size[0] / 2) * renderer.dpr, (size[1] / 2) * renderer.dpr]
     const dpr = Math.min(window.devicePixelRatio, 2)
 
     // ── Ink ──
-    const lineColor = lerp3(lerp3(palette.accent, palette.soft, clean), palette.accent, smooth(0.6, 0.9, m2))
-    const lineAlpha = mix(mix(1, 0.55, smooth(0.6, 0.9, m2)), 0.18, smooth(0.5, 0.9, m3))
+    // Blue pencil → graphite clean-up → the ink of the paint stage → almost gone in the render.
+    const lineColor = lerp3(lerp3(palette.accent, palette.ink, clean), palette.accent, smooth(0.6, 0.9, m2))
+    const lineAlpha = mix(mix(0.9, 0.6, smooth(0.6, 0.9, m2)), 0.12, smooth(0.5, 0.9, m3))
     const wobble = mix(1, 0.35, clean) * (hand ? 1 : 0.4)
 
     // Construction lines: in the sketch they're redrawn in a loop (rough in, hold, fade); on
@@ -715,6 +736,7 @@ export async function createCardStage(
     gu.uDraw.value = mix(smooth(0, 0.4, loop), 1, clean)
     gu.uWobble.value = wobble
     gu.uOvershoot.value = 1 - clean
+    gu.uLoose.value = 0
     gu.uWidth.value = mix(1.1, 0.8, clean) * dpr
     gu.uRes.value = res
     gu.uTime.value = boil
@@ -751,18 +773,32 @@ export async function createCardStage(
               : isBrowser
                 ? palette.soft
                 : palette.bg
-      // Paint goes on one part at a time (base first), a ghost of glass before that.
-      const painted = smooth(0.02 + 0.05 * Math.max(0, i + 1), 0.25 + 0.05 * Math.max(0, i + 1), m2)
-      const fill = isBrowser ? smooth(0.75, 0.9, m3) : Math.max(smooth(0.6, 0.9, m1) * 0.06, painted)
+      // Each stage reaches the parts one at a time, the card first. The browser arrives already
+      // in colour, as the render converges.
+      const k = Math.max(0, i + 1)
+      let tone = isBrowser ? 1 : smooth(0.15 + 0.06 * k, 0.4 + 0.06 * k, m1)
+      let colorize = isBrowser ? 1 : smooth(0.02 + 0.05 * k, 0.25 + 0.05 * k, m2)
+      const fill = isBrowser ? smooth(0.75, 0.9, m3) : state.draw
       const su = part.solid.uniforms
+      if (glitching) {
+        // A flash of another stage: pencil, value study, colour or render.
+        tone = 1
+        colorize = glitch.look >= 2 ? 1 : 0
+        if (glitch.look === 0) tone = 0
+      }
       su.uColor.value = final
-      su.uAccent.value = palette.accent
+      su.uPaper.value = palette.bg
+      su.uPencil.value = palette.accent
+      su.uGraphite.value = palette.ink
       su.uFill.value = fill
+      su.uTone.value = tone
+      su.uColorize.value = colorize
       su.uCode.value = part.name === 'base' ? editor : 0
-      su.uRender.value = render
-      su.uBox.value = boxValue
+      su.uRender.value = glitching ? (glitch.look === 3 ? 1 : 0) : render
+      su.uTime.value = boil
+      su.uDpr.value = renderer.dpr
       su.uShine.value = settled > 0.99 ? (now * 0.2) % 1 : 0
-      part.solid.depthWrite = fill > 0.98
+      part.solid.depthWrite = fill > 0.98 && tone > 0.9
 
       const lu = part.line.uniforms
       lu.uColor.value = lineColor
@@ -771,6 +807,7 @@ export async function createCardStage(
       lu.uDraw.value = isBrowser ? smooth(0.55, 0.85, m3) : state.draw
       lu.uWobble.value = wobble
       lu.uOvershoot.value = mix(1, 0.3, clean)
+      lu.uLoose.value = isBrowser ? 0 : 1 - clean
       lu.uWidth.value = mix(2.4, 1.3, clean) * dpr
       lu.uRes.value = res
       lu.uTime.value = boil

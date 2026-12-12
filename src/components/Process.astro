@@ -6,9 +6,9 @@ import cardStill from '../assets/process/card.webp'
 
 <!-- Idea → Launch. With motion: one pinned screen. The step text stays in the left column and
      swaps at each step; a 3D card (modelled in Blender: scripts/blender/process_card.py) is
-     sketched in that column, then travels to the stage on the right as it becomes wireframe,
-     code and finally a rendered card (scenes/process.ts, gl/card.ts). The two "spots" are
-     invisible boxes that place the card at each size. Without motion or WebGL: the steps as a
+     drawn on the right and worked up from a pencil sketch to a value study, to colour and code,
+     to the final render (scenes/process.ts, gl/card.ts). The "spot" is an invisible box that
+     places the card at each size. Without motion or WebGL: the steps as a
      list beside a still of the finished card. -->
 <section id="process" class="process" data-section="process" data-gl="process">
   <div class="process-pin" data-process-pin>
@@ -21,7 +21,6 @@ import cardStill from '../assets/process/card.webp'
       <canvas data-process-canvas></canvas>
       <Image class="process-still" src={cardStill} alt="" widths={[400, 700, 1000]} sizes="(min-width: 1000px) 40vw, 80vw" loading="lazy" decoding="async" />
     </div>
-    <div class="process-spot process-spot-sketch" data-spot="sketch" aria-hidden="true"></div>
     <div class="process-spot process-spot-stage" data-spot="stage" aria-hidden="true"></div>
 
     <div class="process-nums" aria-hidden="true">

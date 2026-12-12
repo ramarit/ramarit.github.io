@@ -10,8 +10,8 @@ const ease = (t: number) => t * t * (3 - 2 * t)
 /**
  * Idea → Launch, one pinned screen. Scrolling holds on each step (the copy stays put in the left
  * column), then moves to the next: the copy swaps (old lifts away, new rises in), the big
- * numbers slide sideways behind, and the Blender-built card (gl/card.ts) is sketched in the left
- * column, travels to the stage, and turns from pencil test to clean-up to code to final render.
+ * numbers slide sideways behind, and the Blender-built card (gl/card.ts) is drawn on the stage and
+ * worked up from a pencil sketch to a value study, to colour and code, to the final render.
  * The paint field grids up for Structure. The 3D loads only when the section is near and only
  * renders while it's on screen.
  */
@@ -19,7 +19,6 @@ export const process: Scene = (root, c) => {
   const pin = root.querySelector<HTMLElement>('[data-process-pin]')
   const stage = root.querySelector<HTMLElement>('[data-process-stage]')
   const canvas = root.querySelector<HTMLCanvasElement>('[data-process-canvas]')
-  const spotSketch = root.querySelector<HTMLElement>('[data-spot="sketch"]')
   const spotStage = root.querySelector<HTMLElement>('[data-spot="stage"]')
   const bar = root.querySelector<HTMLElement>('[data-process-bar]')
   const count = root.querySelector<HTMLElement>('[data-process-count]')
@@ -69,7 +68,7 @@ export const process: Scene = (root, c) => {
       const made = await createCardStage(
         canvas,
         { model: '/3d/process-card.glb', matcap: '/3d/process-matcap.png' },
-        { sketch: spotSketch, stage: spotStage },
+        { stage: spotStage },
       )
       if (dead) {
         made?.destroy()
