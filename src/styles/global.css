@@ -524,8 +524,9 @@ main {
   font-size: clamp(5rem, min(24vw, 42svh), 26rem);
   letter-spacing: -0.045em;
   line-height: 0.8;
-  color: transparent;
-  -webkit-text-stroke: 1px color-mix(in oklab, var(--ink) 22%, transparent);
+  /* A faint solid fill, not an outline: the variable font's glyphs are built from overlapping
+     contours, and a stroke draws every overlap. */
+  color: color-mix(in oklab, var(--ink) 7%, transparent);
   will-change: transform, opacity;
 }
 .js-motion .process-head {
