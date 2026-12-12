@@ -415,7 +415,7 @@ main {
 
 /* ── Process (Idea → Launch) ────────────────────────────── */
 /* Static (no JS, reduced motion, or before scripts run): the steps as a list beside a still
-   of the finished card, rendered in Blender. */
+   of the finished browser window, rendered in Blender. */
 .process {
   padding-block: clamp(5rem, 12vw, 10rem);
 }
@@ -447,12 +447,13 @@ main {
 .process-stage {
   position: relative;
   width: 100%;
-  max-width: 32rem;
+  max-width: 36rem;
   margin-inline: auto;
 }
 .process-stage canvas,
+.process-sets,
 .process-spot,
-.process-nums,
+.process-labels,
 .process-progress {
   display: none;
 }
@@ -489,25 +490,108 @@ main {
   max-width: 42ch;
 }
 
-/* Motion: one pinned screen. The heading top-left, the step text pinned bottom-left (the panels
-   share one grid cell and crossfade), the big numbers sliding sideways behind, and the 3D canvas
-   over the whole screen. The card is placed by an invisible box, the stage spot (right);
-   gl/card.ts reads it and fits the card into it, so where it sits at any size is decided here,
-   in CSS. */
+/* Motion: one pinned screen, staged like a film in four chapters. Behind everything, a reel of
+   pastel sets, one per chapter, that whip-pans sideways between them, each with its title card
+   (an engraved cartouche) and a collage of cutouts in mirrored pairs. Dead centre, the 3D browser
+   window (gl/browser.ts), placed by an invisible box, the stage spot; the copy centred below.
+   The set is its own world: the same colours in light and dark. */
 .js-motion .process {
   padding-block: 0;
 }
 .js-motion .process-pin {
-  --head-top: calc(var(--header-h) + clamp(0.75rem, 3svh, 2rem));
-  --progress-bottom: clamp(1.25rem, 4.5svh, 2.75rem);
-  --copy-bottom: calc(var(--progress-bottom) + clamp(2.25rem, 6svh, 3.5rem));
-  --col: min(34vw, 30rem);
+  --set-ink: #2b2321;
+  --set-soft: #6b5d55;
+  --head-top: calc(var(--header-h) + clamp(0.25rem, 1.5svh, 1rem));
+  --title-top: calc(var(--head-top) + clamp(4.25rem, 10svh, 6rem));
+  --title-h: clamp(5.5rem, 15svh, 9rem);
+  --progress-bottom: clamp(1rem, 3.5svh, 2.25rem);
+  --copy-bottom: calc(var(--progress-bottom) + clamp(1.75rem, 4.5svh, 2.75rem));
+  --copy-h: clamp(4.5rem, 11svh, 6.5rem);
   display: block;
   position: relative;
   height: 100vh;
   height: 100svh;
   overflow: hidden;
+  color: var(--set-ink);
+  text-align: center;
 }
+.js-motion .process-sets {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+.js-motion .process-reel {
+  display: flex;
+  height: 100%;
+  width: 400%;
+  will-change: transform;
+}
+.js-motion .process-set {
+  position: relative;
+  flex: 0 0 25%;
+  height: 100%;
+  background: var(--tone);
+  /* A painted flat: a soft vignette and a floor line, so it reads as a set, not a fill. */
+  background-image:
+    radial-gradient(120% 90% at 50% 45%, transparent 55%, rgb(0 0 0 / 0.08)),
+    linear-gradient(to top, rgb(0 0 0 / 0.05), transparent 22%);
+}
+.js-motion .tone-rose { --tone: #f3c9d1; }
+.js-motion .tone-butter { --tone: #f5e2a6; }
+.js-motion .tone-mint { --tone: #c8e6d2; }
+.js-motion .tone-sky { --tone: #c6daee; }
+
+.js-motion .process-title {
+  position: absolute;
+  left: 50%;
+  top: var(--title-top);
+  height: var(--title-h);
+  aspect-ratio: 595 / 345;
+  transform: translateX(-50%);
+}
+.js-motion .process-cartouche {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.js-motion .process-title-text {
+  position: absolute;
+  inset: 28% 22% 24%;
+  display: grid;
+  place-content: center;
+  gap: 0.15em;
+  line-height: 1;
+}
+.js-motion .process-title-text span {
+  font-size: clamp(0.5rem, 1.15svh, 0.7rem);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--set-soft);
+}
+.js-motion .process-title-text b {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(1rem, 3.4svh, 2rem);
+  letter-spacing: -0.01em;
+}
+.js-motion .process-cutout {
+  position: absolute;
+  top: var(--y);
+  width: var(--w);
+  height: auto;
+  transform: translateY(calc(-50% + var(--jy, 0px))) rotate(calc(var(--r) + var(--j, 0deg)));
+  filter: drop-shadow(0 0.35rem 0.5rem rgb(43 35 33 / 0.22));
+  will-change: transform;
+}
+/* Photographs of Ryan's own: printed, with a white border. */
+.js-motion .process-cutout.is-print {
+  background: #fdfbf6;
+  padding: 0.4vw 0.4vw 1.6vw;
+}
+
 .js-motion .process-head {
   position: absolute;
   top: var(--head-top);
@@ -516,9 +600,13 @@ main {
   z-index: 3;
   pointer-events: none;
 }
+.js-motion .process-head .eyebrow {
+  justify-content: center;
+  color: var(--set-soft);
+}
 .js-motion .process-head .h-section {
-  font-size: clamp(2rem, min(5.2vw, 9svh), 5.5rem);
-  margin-top: 0.5rem;
+  font-size: clamp(1.5rem, min(3.4vw, 5.5svh), 3rem);
+  margin-top: 0.25rem;
 }
 .js-motion .process-stage {
   position: absolute;
@@ -526,21 +614,6 @@ main {
   inset: 0;
   max-width: none;
   margin: 0;
-}
-/* Glitch frames (gl/card.ts): the drawing's colour splits and scanlines roll over it. */
-.js-motion .process-stage.is-glitch canvas {
-  filter: drop-shadow(5px 0 0 rgb(255 0 90 / 0.55)) drop-shadow(-5px 0 0 rgb(0 210 255 / 0.55));
-}
-.js-motion .process-stage::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.14) 0 1px, transparent 1px 3px);
-}
-.js-motion .process-stage.is-glitch::after {
-  opacity: 1;
 }
 .js-motion .process-stage.is-3d canvas {
   display: block;
@@ -550,59 +623,73 @@ main {
 .js-motion .process-stage.is-3d .process-still {
   display: none;
 }
-/* No WebGL: the still sits in the stage spot's place. */
+.js-motion .process-spot,
 .js-motion .process-still {
-  position: absolute;
-  top: var(--header-h);
-  bottom: 0;
-  left: 40vw;
-  width: 56vw;
-  height: calc(100% - var(--header-h));
-  object-fit: contain;
-  padding: 4%;
-}
-.js-motion .process-spot {
   display: block;
   position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: min(62vw, 70rem);
+  top: calc(var(--title-top) + var(--title-h) + clamp(0.5rem, 2svh, 1.5rem));
+  bottom: calc(var(--copy-bottom) + var(--copy-h) + clamp(0.5rem, 2svh, 1.5rem));
+}
+.js-motion .process-spot {
   visibility: hidden;
   pointer-events: none;
 }
-.js-motion .process-spot-stage {
-  left: 40vw;
-  width: 56vw;
-  top: calc(var(--header-h) + 1.5rem);
-  bottom: clamp(2rem, 6svh, 4rem);
+.js-motion .process-still {
+  height: auto;
+  object-fit: contain;
 }
-.js-motion .process-nums {
+/* The cut-away's labels: typed slips pinned to the layers (positioned by scenes/process.ts). */
+.js-motion .process-labels {
   display: block;
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
 }
-.js-motion .process-nums span {
+.js-motion .process-label {
   position: absolute;
-  right: var(--gutter);
-  bottom: clamp(0.5rem, 3svh, 2rem);
-  font-family: var(--display);
-  font-weight: 800;
-  font-size: clamp(7rem, min(26vw, 44svh), 28rem);
-  line-height: 0.8;
-  letter-spacing: -0.05em;
-  color: transparent;
-  -webkit-text-stroke: 1.5px var(--line);
+  left: 0;
+  top: 0;
+  padding: 0.3em 0.6em;
+  font-size: clamp(0.6rem, 1.4svh, 0.75rem);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--set-ink);
+  background: #fdfbf6;
+  box-shadow: 0 0.15rem 0.35rem rgb(43 35 33 / 0.18);
+  opacity: 0;
+  visibility: hidden;
   will-change: transform, opacity;
 }
+.js-motion .process-label.is-left::before {
+  right: auto;
+  left: 100%;
+}
+.js-motion .process-label::before {
+  /* The leader line back to the layer. */
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 2.25rem;
+  border-top: 1px solid var(--set-ink);
+}
+
 .js-motion .process-track {
   position: absolute;
   z-index: 2;
-  left: var(--gutter);
+  left: 50%;
+  translate: -50% 0;
   bottom: var(--copy-bottom);
-  width: var(--col);
+  width: min(40rem, calc(100vw - 2 * var(--gutter)));
+  height: var(--copy-h);
   padding: 0;
   display: grid;
   gap: 0;
-  align-items: end;
+  align-items: start;
 }
 .js-motion .process-panel {
   grid-area: 1 / 1;
@@ -610,73 +697,75 @@ main {
   padding-top: 0;
   will-change: transform, opacity;
 }
-.js-motion .process-panel h3 {
-  font-size: clamp(1.75rem, min(3.4vw, 6svh), 3.25rem);
-  letter-spacing: -0.025em;
-  margin-bottom: 0.6rem;
+/* The title card names the chapter; the panel keeps its heading for screen readers. */
+.js-motion .process-panel h3,
+.js-motion .process-index {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .js-motion .process-body {
-  font-size: clamp(1rem, 1.25vw, 1.2rem);
-  color: var(--ink);
+  max-width: none;
+  margin-inline: auto;
+  font-size: clamp(0.95rem, min(1.3vw, 2.3svh), 1.2rem);
+  color: var(--set-ink);
 }
 .js-motion .process-progress {
   position: absolute;
   z-index: 3;
-  left: var(--gutter);
+  left: 50%;
+  translate: -50% 0;
   bottom: var(--progress-bottom);
   display: flex;
   align-items: center;
   gap: 0.9rem;
   font-size: 0.75rem;
-  color: var(--ink-soft);
+  color: var(--set-soft);
 }
 .js-motion .process-progress i {
   display: block;
   width: clamp(5rem, 14vw, 12rem);
   height: 2px;
-  background: var(--line);
+  background: rgb(43 35 33 / 0.15);
 }
 .js-motion .process-progress b {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--set-ink);
   transform-origin: left;
   transform: scaleX(0);
 }
-/* Portrait and narrow screens: the copy across the bottom; the stage is the middle of the screen. */
+/* Portrait and narrow screens: everything still centred; the window takes the full width and
+   the collage tucks into the corners, smaller. */
 @media (max-aspect-ratio: 1/1), (max-width: 760px) {
   .js-motion .process-pin {
-    --col: min(calc(100vw - 2 * var(--gutter)), 34rem);
+    --copy-h: clamp(5.5rem, 15svh, 8rem);
   }
-  .js-motion .process-head .h-section {
-    font-size: clamp(2rem, min(9vw, 7svh), 4rem);
-  }
-  .js-motion .process-spot-stage {
-    left: 0;
-    width: 100vw;
-    /* Clear of the two-line heading at every portrait width. */
-    top: calc(var(--head-top) + clamp(6.5rem, 18svh, 10rem));
-    bottom: calc(var(--copy-bottom) + clamp(9rem, 22svh, 12rem));
-  }
+  .js-motion .process-spot,
   .js-motion .process-still {
-    left: 0;
-    width: 100vw;
-    top: calc(var(--head-top) + 5rem);
-    height: 45svh;
+    width: calc(100vw - 2 * var(--gutter));
   }
-  .js-motion .process-nums span {
-    bottom: auto;
-    top: calc(var(--head-top) + 5rem);
-    font-size: clamp(6rem, 30vw, 12rem);
+  .js-motion .process-cutout {
+    width: calc(var(--w) * 1.45);
+    top: auto;
+    bottom: calc(var(--copy-bottom) + var(--copy-h) - 1rem);
+    transform: translateY(var(--jy, 0px)) rotate(calc(var(--r) + var(--j, 0deg)));
+  }
+  .js-motion .process-cutout[data-i='1'] {
+    display: none;
   }
 }
-/* Short landscape (phones on their side): tighter type so the copy fits. */
+/* Short landscape (phones on their side): no title card art, smaller type. */
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
-  .js-motion .process-panel h3 {
-    font-size: 1.5rem;
+  .js-motion .process-pin {
+    --title-h: 3.25rem;
+    --copy-h: 3.5rem;
   }
   .js-motion .process-body {
-    font-size: 0.95rem;
+    font-size: 0.85rem;
   }
 }
 

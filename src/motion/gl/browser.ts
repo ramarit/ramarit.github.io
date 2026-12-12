@@ -1,28 +1,36 @@
 import { Renderer, Camera, Transform, Program, Mesh, Geometry, Plane, Texture, Vec3, GLTFLoader } from 'ogl'
 
 /**
- * The Process card: one drawing, worked up until it's a render.
+ * The Process browser: one drawing of a browser window, worked up until it's the real thing.
  *
- * A model built in Blender (scripts/blender/process_card.py) sits on the stage from the start;
- * scrolling (`phase` 0 → 3) takes it through the stages an illustrator would, each one a drawing
- * of the final render (its light and shade decide where the pencil goes):
+ * A model built in Blender (scripts/blender/process_browser.py: the window, its controls and the
+ * page's layout blocked out on it) stands dead centre and face-on, like a miniature on a set.
+ * Scrolling (`phase` 0 → 3) takes it through the stages an illustrator would, each a drawing of
+ * the final render (its light and shade decide where the pencil goes):
  *
- *   Sketch      loose blue pencil, doubled strokes, hatching for the shading; it boils on twos
- *   Structure   the lines tighten into graphite, the shading becomes a four-value study, and
- *               the layers lift off the card one by one over the construction grid
- *   Code        flat colour, part by part; the card's face is an editor typing the component
- *   Ship        each part pops out of its line of code; the render converges out of noise like
- *               a path tracer; a browser window is drawn on around it; a turntable on full frames
+ *   Sketch      loose blue pencil, doubled strokes, hatching; it boils on twos, like stop-motion
+ *   Structure   it turns three-quarter, a dollhouse cut-away: the lines tighten into graphite,
+ *               the shading becomes a four-value study, the layers lift off one by one
+ *   Code        flat colour, part by part; the window's face is an editor typing the page
+ *   Ship        each block pops out of its line of code, then the window becomes the real thing:
+ *               browser chrome around a screenshot of the site, converging out of noise
+ *
+ * The set behind it (its colour per chapter, the collage, the whip pans) is HTML; the page tells
+ * the drawing which paper it's on (`paper`) and reads back where the layers are (`anchors`) to
+ * pin their labels.
  */
 
-export type CardStage = {
+export type BrowserStage = {
   /** 0 → 3 through the four steps. */
   phase: number
   /** 0 → 1: how much of the first sketch has been drawn (on arrival). */
   draw: number
-  /** Pointer in -1…1; scroll velocity for a little spin. */
+  /** The set's colour behind the drawing, 0–1 RGB: the paper the pencil is on. */
+  paper: [number, number, number]
+  /** Pointer in -1…1. */
   pointer: { x: number; y: number }
-  vel: number
+  /** Where each labelled layer is, in CSS px from the stage's top left. */
+  anchors: Record<string, { x: number; y: number }>
   setActive: (on: boolean) => void
   destroy: () => void
 }
@@ -62,7 +70,9 @@ void main() {
 const solidFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D uMatcap;  // R diffuse, G glossy, B satin: studio light rendered in Blender
-uniform sampler2D uCodeMap; // the editor, typed out (base part only)
+uniform sampler2D uCodeMap; // the editor, typed out (the window's face only)
+uniform sampler2D uSiteMap; // the site in real browser chrome (the window's face only)
+uniform float uSite;        // 1 on the window
 uniform vec3 uColor;
 uniform vec3 uPaper;        // the page
 uniform vec3 uPencil;       // the blue pencil of the first sketch
@@ -96,6 +106,11 @@ void main() {
   float band = vLocal.x * 0.55 + vLocal.y * 0.35 - (uShine * 5.0 - 2.5);
   real += smoothstep(0.16, 0.0, abs(band)) * 0.18 * step(0.001, uShine) * (0.4 + 0.6 * uGloss);
 
+  // The face of the window is a screen: once real, it shows the site, lit from inside.
+  vec2 uv = vLocal.xy / max(uHalf, vec2(0.01)) * 0.5 + 0.5;
+  float face = step(0.5, vObjNormal.z);
+  vec3 screen = texture2D(uSiteMap, uv).rgb * 0.97 + spec * 0.12;
+
   // Every earlier stage is a drawing *of that render*: how far each pixel of it is from the
   // paper is how much pencil goes down there.
   float value = clamp(abs(luma(real) - luma(uPaper)) * 1.3, 0.0, 1.0);
@@ -118,8 +133,8 @@ void main() {
   // 3. Flat colour: two-tone cel paint, and the editor on the card's face.
   float key = max(dot(n, normalize(vec3(-0.45, 0.65, 0.9))), 0.0);
   vec3 paint = uColor * mix(0.82, 1.0, step(0.45, key)) * mix(0.82, 1.0, ao);
-  vec2 uv = vLocal.xy / max(uHalf, vec2(0.01)) * 0.5 + 0.5;
-  paint = mix(paint, texture2D(uCodeMap, uv).rgb, uCode * step(0.5, vObjNormal.z));
+  paint = mix(paint, texture2D(uCodeMap, uv).rgb, uCode * face);
+  real = mix(real, screen, uSite * face);
 
   // 4. Render, converging like a path tracer: big noisy samples that get smaller and settle.
   float size = mix(12.0, 1.0, uRender);
@@ -303,63 +318,105 @@ const sweep = (segs: Seg[], seed: number) => {
     ((Math.atan2((A[1] + B[1]) / 2 - cy, (A[0] + B[0]) / 2 - cx) / (Math.PI * 2) + 0.5) * 0.7 + seed * 0.3) % 1
 }
 
-// Construction lines: the guides an animator roughs in first. They straighten into the grid
-// of the Structure step. In the card's space (it's 1.6 × 2.0, centred).
+// Construction lines: the guides roughed in first, in the window's space (it's 3.2 × 2.2,
+// centred; the toolbar is the top 0.3). They straighten into the grid of the Structure step.
 const GUIDES: Seg[] = [
-  [[-0.8, -1.4, 0.04], [-0.8, 1.4, 0.04]],
-  [[0.8, -1.4, 0.04], [0.8, 1.4, 0.04]],
-  [[-1.2, 1.0, 0.04], [1.2, 1.0, 0.04]],
-  [[-1.2, -1.0, 0.04], [1.2, -1.0, 0.04]],
-  [[-1.1, 0.01, 0.04], [1.1, 0.01, 0.04]],
-  [[-1.1, -0.19, 0.04], [1.1, -0.19, 0.04]],
-  [[-1.1, -0.74, 0.04], [1.1, -0.74, 0.04]],
-  [[-0.68, -1.3, 0.04], [-0.68, 1.3, 0.04]],
-  [[-0.8, -1.0, 0.04], [0.8, 1.0, 0.04]],
+  [[-1.6, -1.5, 0.05], [-1.6, 1.5, 0.05]],
+  [[1.6, -1.5, 0.05], [1.6, 1.5, 0.05]],
+  [[-2.0, 1.1, 0.05], [2.0, 1.1, 0.05]],
+  [[-2.0, -1.1, 0.05], [2.0, -1.1, 0.05]],
+  [[-1.9, 0.8, 0.05], [1.9, 0.8, 0.05]],
+  [[-1.9, -0.31, 0.05], [1.9, -0.31, 0.05]],
+  [[0.27, -1.4, 0.05], [0.27, 1.4, 0.05]],
+  [[-1.6, -1.1, 0.05], [1.6, 1.1, 0.05]],
 ]
 
-// The code the card is built from. Each line is [text, kind] runs. Lines 5–8 are the parts:
-// in Ship, each pops out of its line.
+// The page's code. Each line is [text, kind] runs. Lines 4–8 are the blocks: in Ship, each
+// pops out of its line.
 type Run = [string, 'kw' | 'tag' | 'attr' | 'str' | 'expr' | 'dim' | 'ink']
 const CODE: Run[][] = [
   [['---', 'dim']],
-  [['import', 'kw'], [' Button ', 'ink'], ['from', 'kw'], [" './Button'", 'str']],
-  [['const', 'kw'], [' { p } = ', 'ink'], ['Astro', 'expr'], ['.props', 'ink']],
+  [['import', 'kw'], [' Layout ', 'ink'], ['from', 'kw'], [" '../layouts/Base'", 'str']],
   [['---', 'dim']],
-  [['<article', 'tag'], [' class', 'attr'], ['=', 'ink'], ['"card"', 'str'], ['>', 'tag']],
-  [['  <Cover', 'tag'], [' hue', 'attr'], ['=', 'ink'], ['{p.hue}', 'expr'], [' />', 'tag']],
-  [['  <h4>', 'tag'], ['{p.title}', 'expr'], ['</h4>', 'tag']],
-  [['  <p>', 'tag'], ['{p.summary}', 'expr'], ['</p>', 'tag']],
-  [['  <Button>', 'tag'], ['View work', 'ink'], ['</Button>', 'tag']],
-  [['</article>', 'tag']],
+  [['<Layout', 'tag'], [' title', 'attr'], ['=', 'ink'], ['"Ryan Amarit"', 'str'], ['>', 'tag']],
+  [['  <Nav', 'tag'], [' links', 'attr'], ['=', 'ink'], ['{nav}', 'expr'], [' />', 'tag']],
+  [['  <h1>', 'tag'], ['Ryan Amarit', 'ink'], ['</h1>', 'tag']],
+  [['  <p>', 'tag'], ['{lede}', 'expr'], ['</p>', 'tag']],
+  [['  <Reel', 'tag'], [' src', 'attr'], ['=', 'ink'], ['{reel}', 'expr'], [' />', 'tag']],
+  [['  <Work', 'tag'], [' items', 'attr'], ['=', 'ink'], ['{work}', 'expr'], [' />', 'tag']],
+  [['</Layout>', 'tag']],
 ]
 const CODE_CHARS = CODE.reduce((n, line) => n + line.reduce((m, [t]) => m + t.length, 0) + 1, 0)
-// Which code line each part comes out of.
-const PART_LINE: Record<string, number> = { thumb: 5, title: 6, line1: 7, line2: 7, button: 8 }
+// Which code line each block comes out of.
+const PART_LINE: Record<string, number> = {
+  nav: 4,
+  headline: 5,
+  subline: 6,
+  image: 7,
+  card1: 8,
+  card2: 8,
+  card3: 8,
+}
 
-function cssColor(name: string) {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  const m = raw.match(/^#([0-9a-f]{6})$/i)
-  if (!m) return new Vec3(0.5, 0.5, 0.5)
-  const n = parseInt(m[1], 16)
+const hex = (h: string) => {
+  const n = parseInt(h.slice(1), 16)
   return new Vec3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
 }
 const lerp3 = (a: Vec3, b: Vec3, t: number) => new Vec3(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t))
 const rgb = (v: Vec3, a = 1) => `rgb(${Math.round(v.x * 255)} ${Math.round(v.y * 255)} ${Math.round(v.z * 255)} / ${a})`
 
+// The set's own palette (the same in light and dark: it's a set, not the page).
+const INK = hex('#2b2321')
+const CREAM = hex('#fbf6ea')
+const SOFT = hex('#8a7a70')
+const RED = hex('#c8553d')
+const TEAL = hex('#3f7f86')
+const MUSTARD = hex('#e2a93b')
+const ROSE = hex('#e9a6b3')
+const PENCIL = hex('#3b4f9a')
+const COLORS: Record<string, Vec3> = {
+  window: hex('#f3f1ec'),
+  address: hex('#ffffff'),
+  dot1: hex('#e5675e'),
+  dot2: hex('#e8b64a'),
+  dot3: hex('#62b85a'),
+  nav: TEAL,
+  headline: INK,
+  subline: SOFT,
+  image: MUSTARD,
+  card1: RED,
+  card2: TEAL,
+  card3: ROSE,
+}
+
 // Parts in the order they move (layers lift, are painted, sink and pop out in this order).
-const ORDER = ['thumb', 'title', 'line1', 'line2', 'button']
-// How far each part lifts off the card in Structure (glTF +z is towards the camera).
-const LIFT: Record<string, number> = { thumb: 0.5, title: 0.8, line1: 1.0, line2: 1.15, button: 1.4 }
-const GLOSSY = new Set(['base', 'title', 'line1', 'line2', 'button', 'browser'])
+const ORDER = ['nav', 'headline', 'subline', 'image', 'card1', 'card2', 'card3', 'address', 'dot1', 'dot2', 'dot3']
+// How far each part lifts off the window in Structure (glTF +z is towards the camera).
+const LIFT: Record<string, number> = {
+  address: 0.35,
+  dot1: 0.3,
+  dot2: 0.3,
+  dot3: 0.3,
+  nav: 0.55,
+  headline: 0.85,
+  subline: 0.95,
+  image: 1.15,
+  card1: 1.35,
+  card2: 1.4,
+  card3: 1.45,
+}
+// The layers that get a label in the cut-away.
+export const LABELLED = ['nav', 'headline', 'image', 'card3']
+const GLOSSY = new Set(['window', 'address', 'dot1', 'dot2', 'dot3', 'card1', 'card2', 'card3'])
 
-// What has to fit inside each spot, in world units.
-const STAGE = { w: 3.1, h: 2.9 }
+// What has to fit inside the stage spot, in world units (the window turned three-quarter).
+const STAGE = { w: 3.5, h: 2.6 }
 
-export async function createCardStage(
+export async function createBrowserStage(
   canvas: HTMLCanvasElement,
-  urls: { model: string; matcap: string },
+  urls: { model: string; matcap: string; site: string },
   spots: { stage: HTMLElement },
-): Promise<CardStage | null> {
+): Promise<BrowserStage | null> {
   // A canvas keeps one context for life, so every stage gets its own: two stages (one being torn
   // down while the next loads) must never share a context the first one is about to lose.
   const fresh = canvas.cloneNode(false) as HTMLCanvasElement
@@ -376,96 +433,172 @@ export async function createCardStage(
   if (!gl || gl.isContextLost()) return null
   gl.clearColor(0, 0, 0, 0)
 
-  const camera = new Camera(gl, { fov: 26, near: 0.1, far: 80 })
-  const DIST = 14
+  const camera = new Camera(gl, { fov: 22, near: 0.1, far: 80 })
+  const DIST = 16
   camera.position.set(0, 0, DIST)
   camera.lookAt([0, 0, 0])
 
   const scene = new Transform()
-  // rig: where the card is and how big (follows the spots); pose: how it's turned.
+  // rig: where it is and how big (follows the spot); pose: how it's turned.
   const rig = new Transform()
   rig.setParent(scene)
   const pose = new Transform()
   pose.setParent(rig)
-  const card = new Transform()
-  card.setParent(pose)
-  const browser = new Transform()
-  browser.setParent(pose)
+  const model = new Transform()
+  model.setParent(pose)
 
+  const load = (src: string) => {
+    const img = new Image()
+    img.src = src
+    return img.decode().then(() => img)
+  }
   let gltf: Awaited<ReturnType<typeof GLTFLoader.load>>
+  let shot: HTMLImageElement
   const matcap = new Texture(gl, { generateMipmaps: false })
   try {
-    const img = new Image()
-    img.src = urls.matcap
-    ;[gltf] = await Promise.all([GLTFLoader.load(gl, urls.model), img.decode().then(() => (matcap.image = img))])
+    let mc: HTMLImageElement
+    ;[gltf, mc, shot] = await Promise.all([GLTFLoader.load(gl, urls.model), load(urls.matcap), load(urls.site)])
+    matcap.image = mc
   } catch {
     return null
   }
 
-  const palette = { ink: new Vec3(), bg: new Vec3(), accent: new Vec3(), soft: new Vec3(), raised: new Vec3() }
-  let paletteVersion = 0
-  const readPalette = () => {
-    palette.ink = cssColor('--ink')
-    palette.bg = cssColor('--bg')
-    palette.accent = cssColor('--accent')
-    palette.soft = cssColor('--ink-soft')
-    palette.raised = cssColor('--bg-raised')
-    paletteVersion++
+  const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace'
+  const sans = getComputedStyle(document.documentElement).getPropertyValue('--body').trim() || 'system-ui, sans-serif'
+
+  // ── The window's face, real: browser chrome around a screenshot of the site ──
+  // (3.2 × 2.2 world units at 500 px per unit; the toolbar is the top 0.3.)
+  const siteCanvas = document.createElement('canvas')
+  siteCanvas.width = 1600
+  siteCanvas.height = 1100
+  {
+    const ctx = siteCanvas.getContext('2d')!
+    const W = siteCanvas.width
+    const BAR = 150
+    const bar = ctx.createLinearGradient(0, 0, 0, BAR)
+    bar.addColorStop(0, '#f6f5f3')
+    bar.addColorStop(1, '#e9e7e3')
+    ctx.fillStyle = bar
+    ctx.fillRect(0, 0, W, BAR)
+    ctx.fillStyle = 'rgb(0 0 0 / 0.12)'
+    ctx.fillRect(0, BAR - 2, W, 2)
+    // Window controls.
+    ;['#ee6a5f', '#f5be4f', '#62c554'].forEach((c, i) => {
+      ctx.fillStyle = c
+      ctx.beginPath()
+      ctx.arc(90 + i * 46, 46, 15, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = 'rgb(0 0 0 / 0.14)'
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+    })
+    // The tab: lifted, lighter, with the page's title.
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.roundRect(250, 16, 470, 58, 14)
+    ctx.fill()
+    ctx.fillStyle = '#16161a'
+    ctx.beginPath()
+    ctx.roundRect(276, 33, 24, 24, 6)
+    ctx.fill()
+    ctx.font = `500 23px ${sans}`
+    ctx.fillStyle = '#2b2b30'
+    ctx.fillText('Ryan Amarit — Design Engineer', 316, 54, 380)
+    // Toolbar: back / forward / reload, then the address bar.
+    ctx.strokeStyle = '#6d6c72'
+    ctx.lineWidth = 3.5
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    const chev = (x: number, d: number) => {
+      ctx.beginPath()
+      ctx.moveTo(x + 7 * d, 99)
+      ctx.lineTo(x - 5 * d, 111)
+      ctx.lineTo(x + 7 * d, 123)
+      ctx.stroke()
+    }
+    chev(76, 1)
+    chev(124, -1)
+    ctx.beginPath()
+    ctx.arc(184, 111, 13, -0.3, Math.PI * 1.55)
+    ctx.stroke()
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.roundRect(236, 89, 1200, 46, 23)
+    ctx.fill()
+    ctx.strokeStyle = 'rgb(0 0 0 / 0.08)'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    // Padlock.
+    ctx.strokeStyle = '#5f5e64'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.arc(268, 106, 7, Math.PI, 0)
+    ctx.stroke()
+    ctx.fillStyle = '#5f5e64'
+    ctx.fillRect(259, 106, 18, 14)
+    ctx.font = `400 24px ${sans}`
+    ctx.fillStyle = '#26262b'
+    ctx.fillText('ryanamarit.com', 296, 120)
+    // The page: the screenshot, covering the rest.
+    const ph = siteCanvas.height - BAR
+    const scale = Math.max(W / shot.naturalWidth, ph / shot.naturalHeight)
+    const sw = W / scale
+    const sh = ph / scale
+    ctx.drawImage(shot, 0, 0, sw, sh, 0, BAR, W, ph)
   }
-  readPalette()
+  const siteTex = new Texture(gl, { image: siteCanvas, generateMipmaps: true, flipY: true })
 
   // ── The editor: a canvas texture, redrawn only when what it shows changes ──
   const codeCanvas = document.createElement('canvas')
-  codeCanvas.width = 512
-  codeCanvas.height = 640
+  codeCanvas.width = 1280
+  codeCanvas.height = 880
   const codeTex = new Texture(gl, { image: codeCanvas, generateMipmaps: false, flipY: true })
-  const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace'
   let codeKey = ''
   const drawCode = (typed: number, caretOn: boolean, hot: number) => {
-    const key = `${Math.floor(typed)}|${caretOn}|${hot}|${paletteVersion}`
+    const key = `${Math.floor(typed)}|${caretOn}|${hot}`
     if (key === codeKey) return
     codeKey = key
     const ctx = codeCanvas.getContext('2d')!
     const W = codeCanvas.width
     const H = codeCanvas.height
-    ctx.fillStyle = rgb(lerp3(palette.raised, palette.bg, 0.35))
+    ctx.fillStyle = rgb(CREAM)
     ctx.fillRect(0, 0, W, H)
     // Title bar: three dots and the file name.
-    ctx.fillStyle = rgb(lerp3(palette.raised, palette.ink, 0.06))
-    ctx.fillRect(0, 0, W, 64)
-    ;[palette.accent, palette.soft, palette.soft].forEach((c, i) => {
-      ctx.fillStyle = rgb(c, i ? 0.5 : 1)
+    ctx.fillStyle = rgb(lerp3(CREAM, INK, 0.07))
+    ctx.fillRect(0, 0, W, 110)
+    ;[RED, MUSTARD, TEAL].forEach((c, i) => {
+      ctx.fillStyle = rgb(c)
       ctx.beginPath()
-      ctx.arc(40 + i * 26, 32, 8, 0, Math.PI * 2)
+      ctx.arc(70 + i * 40, 55, 13, 0, Math.PI * 2)
       ctx.fill()
     })
-    ctx.font = `500 20px ${mono}`
-    ctx.fillStyle = rgb(palette.soft)
-    ctx.fillText('Card.astro', 136, 39)
+    ctx.font = `500 30px ${mono}`
+    ctx.fillStyle = rgb(SOFT)
+    ctx.fillText('index.astro', 220, 66)
 
     const colors: Record<Run[1], string> = {
-      kw: rgb(palette.accent),
-      tag: rgb(palette.accent),
-      attr: rgb(palette.soft),
-      str: rgb(palette.ink),
-      expr: rgb(lerp3(palette.ink, palette.accent, 0.45)),
-      dim: rgb(palette.soft, 0.6),
-      ink: rgb(palette.ink),
+      kw: rgb(RED),
+      tag: rgb(TEAL),
+      attr: rgb(SOFT),
+      str: rgb(RED),
+      expr: rgb(lerp3(MUSTARD, INK, 0.35)),
+      dim: rgb(SOFT, 0.6),
+      ink: rgb(INK),
     }
-    ctx.font = `500 22px ${mono}`
-    const lh = 50
-    const top = 118
+    ctx.font = `500 34px ${mono}`
+    const lh = 70
+    const top = 185
     let left = typed
-    let caret = [0, 0]
+    let caret = [100, top]
     CODE.forEach((line, row) => {
       const y = top + row * lh
       if (row === hot) {
-        ctx.fillStyle = rgb(palette.accent, 0.16)
-        ctx.fillRect(0, y - 33, W, lh - 4)
+        ctx.fillStyle = rgb(MUSTARD, 0.3)
+        ctx.fillRect(0, y - 48, W, lh - 6)
       }
-      ctx.fillStyle = rgb(palette.soft, 0.45)
-      ctx.fillText(String(row + 1).padStart(2, ' '), 18, y)
-      let x = 66
+      ctx.fillStyle = rgb(SOFT, 0.5)
+      ctx.fillText(String(row + 1).padStart(2, ' '), 26, y)
+      let x = 100
       for (const [text, kind] of line) {
         if (left <= 0) break
         const shown = text.slice(0, Math.max(0, Math.floor(left)))
@@ -476,11 +609,11 @@ export async function createCardStage(
         caret = [x, y]
       }
       left -= 1 // the newline
-      if (left > 0) caret = [66, y + lh]
+      if (left > 0) caret = [100, y + lh]
     })
     if (caretOn) {
-      ctx.fillStyle = rgb(palette.accent)
-      ctx.fillRect(caret[0] + 2, caret[1] - 24, 12, 30)
+      ctx.fillStyle = rgb(RED)
+      ctx.fillRect(caret[0] + 3, caret[1] - 34, 16, 44)
     }
     codeTex.image = codeCanvas
     codeTex.needsUpdate = true
@@ -495,9 +628,9 @@ export async function createCardStage(
     depthWrite: false,
     uniforms: { uAlpha: { value: 0 } },
   })
-  const shadow = new Mesh(gl, { geometry: new Plane(gl, { width: 2.6, height: 1.2 }), program: shadowProgram })
+  const shadow = new Mesh(gl, { geometry: new Plane(gl, { width: 3.8, height: 1.2 }), program: shadowProgram })
   shadow.rotation.x = -Math.PI / 2
-  shadow.position.set(0, -1.18, 0)
+  shadow.position.set(0, -1.32, 0)
   shadow.setParent(rig)
 
   const lineProgram = () =>
@@ -527,7 +660,7 @@ export async function createCardStage(
     program: guideProgram,
     frustumCulled: false,
   })
-  guides.setParent(card)
+  guides.setParent(model)
 
   // ── Parts ──
   type Part = { name: string; node: Transform; home: Vec3; solid: Program; line: Program; order: number }
@@ -535,8 +668,7 @@ export async function createCardStage(
   const nodes = (gltf.nodes as (Transform & { name?: string })[]).filter((n) => n && n.name)
   nodes.forEach((node, i) => {
     const name = node.name as string
-    const isBrowser = name.startsWith('browser')
-    node.setParent(isBrowser ? browser : card)
+    node.setParent(model)
     const meshes = node.children.filter((c): c is Mesh => c instanceof Mesh)
     if (!meshes.length) return
 
@@ -551,10 +683,12 @@ export async function createCardStage(
       uniforms: {
         uMatcap: { value: matcap },
         uCodeMap: { value: codeTex },
-        uColor: { value: new Vec3(1, 1, 1) },
+        uSiteMap: { value: siteTex },
+        uSite: { value: name === 'window' ? 1 : 0 },
+        uColor: { value: COLORS[name] ?? CREAM },
         uPaper: { value: new Vec3() },
-        uPencil: { value: new Vec3() },
-        uGraphite: { value: new Vec3() },
+        uPencil: { value: PENCIL },
+        uGraphite: { value: INK },
         uHalf: { value: [Math.max(0.01, (b.max.x - b.min.x) / 2), Math.max(0.01, (b.max.y - b.min.y) / 2)] },
         uFill: { value: 0 },
         uCode: { value: 0 },
@@ -577,29 +711,20 @@ export async function createCardStage(
     parts.push({ name, node, home: node.position.clone(), solid, line, order: ORDER.indexOf(name) })
   })
 
-  const state: CardStage = {
+  const state: BrowserStage = {
     phase: 0,
     draw: 0,
+    paper: [CREAM.x, CREAM.y, CREAM.z],
     pointer: { x: 0, y: 0 },
-    vel: 0,
+    anchors: {},
     setActive: (on) => (active = on),
     destroy,
   }
 
-  // Spots, in world units on the card's plane (z = 0). Read on resize: both are pinned with the
-  // canvas, so their boxes relative to it don't change while scrolling.
-  type Spot = { x: number; y: number; scale: number }
-  let spotStage: Spot = { x: 0, y: 0, scale: 1 }
+  // The spot, in world units on the window's plane (z = 0). Read on resize: it's pinned with the
+  // canvas, so its box relative to it doesn't change while scrolling.
+  let spot = { x: 0, y: 0, scale: 1 }
   let size = [1, 1]
-  const toSpot = (el: HTMLElement, frame: DOMRect, fit: { w: number; h: number }): Spot => {
-    const r = el.getBoundingClientRect()
-    const unit = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180) * DIST) / frame.height // world units per px
-    return {
-      x: (r.left + r.width / 2 - frame.left - frame.width / 2) * unit,
-      y: -(r.top + r.height / 2 - frame.top - frame.height / 2) * unit,
-      scale: Math.max(0.05, Math.min((r.width * unit) / fit.w, (r.height * unit) / fit.h)),
-    }
-  }
   const resize = () => {
     const frame = canvas.parentElement!.getBoundingClientRect()
     const w = Math.max(1, frame.width)
@@ -608,26 +733,25 @@ export async function createCardStage(
     camera.perspective({ aspect: w / h })
     camera.updateMatrixWorld()
     size = [w, h]
-    spotStage = toSpot(spots.stage, frame, STAGE)
+    const r = spots.stage.getBoundingClientRect()
+    const unit = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180) * DIST) / frame.height // world units per px
+    spot = {
+      x: (r.left + r.width / 2 - frame.left - frame.width / 2) * unit,
+      y: -(r.top + r.height / 2 - frame.top - frame.height / 2) * unit,
+      scale: Math.max(0.05, Math.min((r.width * unit) / STAGE.w, (r.height * unit) / STAGE.h)),
+    }
   }
   const ro = new ResizeObserver(resize)
   ro.observe(canvas.parentElement!)
   resize()
 
-  const themeObserver = new MutationObserver(readPalette)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-
   let active = false
   let raf = 0
   const tilt = { x: 0, y: 0 }
-  let spin = 0
   let codeStart: number | null = null
-  // Glitches: while a move is under way, now and then the drawing flashes another of its stages
-  // for a few frames, torn and colour-split like a bad tape. At most ~2 a second (well under the
-  // 3-flashes-a-second limit), and only on the drawing, never the whole screen.
-  const glitch = { until: 0, next: 0, look: 0 }
-  let glitchStyle = ''
   const start = performance.now()
+  const paper = new Vec3()
+  const at = new Vec3()
 
   const frame = () => {
     raf = requestAnimationFrame(frame)
@@ -645,18 +769,13 @@ export async function createCardStage(
     const time = hand ? Math.floor(now * 12) / 12 : now
     const boil = hand ? Math.floor(now * 8) / 8 : 0
 
-    // ── Move 1 beats: the lines tighten (.1–.6) · the shading becomes a value study, part
-    //    by part (.15–.7) · the layers lift, one by one (.62–1) ──
+    // ── Move 1: the lines tighten · the shading becomes a value study, part by part · it turns
+    //    three-quarter and the layers lift, one by one ──
     const clean = smooth(0.1, 0.6, m1)
     const structureHold = smooth(0.8, 1, m1) * (1 - smooth(0, 0.3, m2))
-
-    // ── Move 2 beats: paint (0–.45, staggered) · sink home (.25–.75) · editor (.55–.75) ──
-    // The editor stays until the render tiles replace it.
-    const editor = smooth(0.55, 0.75, m2) * (1 - smooth(0.85, 0.9, m3))
-
-    // ── Move 3 beats: finish typing (0–.15) · pop out (.15–.75) · render (.45–.85) ·
-    //    browser (.55–.95) · push in (.82–1) ──
-    const ship = smooth(0.6, 0.95, m3)
+    // ── Move 2: paint, part by part · the layers sink home · it turns face-on · the editor ──
+    const editor = smooth(0.55, 0.75, m2) * (1 - smooth(0.6, 0.75, m3))
+    // ── Move 3: finish typing · pop out of the code · the real thing converges ──
     const settled = smooth(0.9, 1, m3)
 
     // Typing: scrubbed in as the editor appears, then typed live while you hold on Code.
@@ -664,75 +783,44 @@ export async function createCardStage(
     if (m2 < 0.85) codeStart = null
     const live = codeStart === null ? 0 : (now - codeStart) * 26
     const typed = Math.max(smooth(0.75, 1, m2) * 12 + live, smooth(0, 0.15, m3) * CODE_CHARS)
-    const popping = ORDER.findIndex((_, i) => {
-      const w = smooth(0.15 + 0.1 * i, 0.32 + 0.1 * i, m3)
+    const popping = ORDER.slice(0, 7).findIndex((_, i) => {
+      const w = smooth(0.15 + 0.06 * i, 0.3 + 0.06 * i, m3)
       return w > 0 && w < 1
     })
     const hot = popping >= 0 ? PART_LINE[ORDER[popping]] : -1
     drawCode(Math.min(typed, CODE_CHARS), Math.floor(now * 2) % 2 === 0 || typed < CODE_CHARS, hot)
 
-    const moving = [m1, m2, m3].some((m) => m > 0.04 && m < 0.96)
-    if (moving && now > glitch.next && Math.random() < 0.05 + Math.abs(state.vel) * 0.2) {
-      glitch.until = now + 0.05 + Math.random() * 0.09
-      glitch.next = glitch.until + 0.45 + Math.random() * 0.5
-      glitch.look = Math.floor(Math.random() * 4)
-    }
-    const glitching = now < glitch.until
-    const style = glitching
-      ? `translate(${Math.round((Math.random() - 0.5) * 18)}px, ${Math.round((Math.random() - 0.5) * 4)}px)|inset(${Math.round(Math.random() * 40)}% 0 ${Math.round(Math.random() * 40)}% 0)`
-      : ''
-    if (style !== glitchStyle) {
-      glitchStyle = style
-      const [transform = '', clip = ''] = style.split('|')
-      canvas.style.transform = transform
-      canvas.style.clipPath = clip
-      canvas.parentElement?.classList.toggle('is-glitch', glitching)
-    }
-
-    // ── Rig: in the stage spot from the first line; a small push in as the render lands ──
-    const push = 1 + 0.05 * Math.sin(Math.PI * smooth(0.82, 1, m3))
-    const scale = spotStage.scale * push
-    rig.position.set(spotStage.x, spotStage.y, 0)
+    // ── Rig: in the spot; a small push in as it becomes real ──
+    const push = 1 + 0.04 * Math.sin(Math.PI * smooth(0.82, 1, m3))
+    const scale = spot.scale * push
+    rig.position.set(spot.x, spot.y, 0)
     rig.scale.set(scale, scale, scale)
 
-    // ── Pose: slight angle → three-quarter for the layers → face on to read the code →
-    //    turntable for the render ──
-    tilt.x += (state.pointer.y * 0.12 - tilt.x) * 0.06
-    tilt.y += (state.pointer.x * 0.18 - tilt.y) * 0.06
-    spin += (state.vel * 0.25 - spin) * 0.08
-    let yaw = mix(-0.18, -0.62, smooth(0.55, 1, m1))
-    yaw = mix(yaw, -0.1, smooth(0.3, 0.8, m2))
-    yaw = mix(yaw, Math.sin(now * 0.45) * 0.38, settled)
-    yaw += Math.sin(time * 0.5) * 0.07 * structureHold
-    let pitch = mix(0.1, 0.28, smooth(0.55, 1, m1))
-    pitch = mix(pitch, 0.04, smooth(0.3, 0.8, m2))
-    pose.rotation.set(pitch + tilt.x, yaw + tilt.y + spin, 0)
-    pose.position.y = Math.sin(time * 0.9) * 0.05
+    // ── Pose: face-on (symmetry), except the cut-away, which turns three-quarter ──
+    tilt.x += (state.pointer.y * 0.06 - tilt.x) * 0.06
+    tilt.y += (state.pointer.x * 0.08 - tilt.y) * 0.06
+    const turn = smooth(0.55, 1, m1) * (1 - smooth(0.3, 0.8, m2))
+    const yaw = -0.62 * turn + Math.sin(time * 0.5) * 0.05 * structureHold
+    const pitch = 0.26 * turn
+    pose.rotation.set(pitch + tilt.x, yaw + tilt.y, 0)
+    pose.position.y = Math.sin(time * 0.9) * 0.03 * (1 - settled)
 
-    const cardScale = mix(1, 0.8, ship)
-    card.scale.set(cardScale, cardScale, cardScale)
-    card.position.set(0, mix(0, -0.12, ship), 0)
-    const pop = backOut(smooth(0.6, 0.9, m3))
-    browser.scale.set(0.6 + 0.4 * pop, 0.6 + 0.4 * pop, 1)
-    browser.position.set(0, 0, mix(-1.2, 0, pop))
-    browser.visible = m3 > 0.55
-
-    shadowProgram.uniforms.uAlpha.value = smooth(0.7, 1, m3)
+    shadowProgram.uniforms.uAlpha.value = mix(0.35, 0.8, smooth(0.7, 1, m3))
     const res = [(size[0] / 2) * renderer.dpr, (size[1] / 2) * renderer.dpr]
     const dpr = Math.min(window.devicePixelRatio, 2)
+    paper.set(...state.paper)
 
-    // ── Ink ──
-    // Blue pencil → graphite clean-up → the ink of the paint stage → almost gone in the render.
-    const lineColor = lerp3(lerp3(palette.accent, palette.ink, clean), palette.accent, smooth(0.6, 0.9, m2))
-    const lineAlpha = mix(mix(0.9, 0.6, smooth(0.6, 0.9, m2)), 0.12, smooth(0.5, 0.9, m3))
-    const wobble = mix(1, 0.35, clean) * (hand ? 1 : 0.4)
+    // ── Ink: blue pencil → graphite clean-up → ink in the paint stage → gone in the render ──
+    const lineColor = lerp3(lerp3(PENCIL, INK, clean), INK, smooth(0.6, 0.9, m2))
+    const lineAlpha = mix(mix(0.9, 0.6, smooth(0.6, 0.9, m2)), 0, smooth(0.5, 0.85, m3))
+    const wobble = mix(1, 0.35, clean)
 
-    // Construction lines: in the sketch they're redrawn in a loop (rough in, hold, fade); on
-    // landing they straighten into the grid; they're gone once painting starts.
+    // Construction lines: in the sketch they're redrawn in a loop (rough in, hold, fade); in the
+    // cut-away they straighten into the grid; they're gone once painting starts.
     const loop = (now % 3.2) / 3.2
     const gu = guideProgram.uniforms
-    gu.uColor.value = lerp3(palette.accent, palette.soft, clean)
-    gu.uAlpha.value = mix(0.45 * (1 - smooth(0.8, 1, loop)), 0.32, clean) * (1 - smooth(0, 0.25, m2)) * state.draw
+    gu.uColor.value = lerp3(PENCIL, SOFT, clean)
+    gu.uAlpha.value = mix(0.4 * (1 - smooth(0.8, 1, loop)), 0.3, clean) * (1 - smooth(0, 0.25, m2)) * state.draw
     gu.uDraw.value = mix(smooth(0, 0.4, loop), 1, clean)
     gu.uWobble.value = wobble
     gu.uOvershoot.value = 1 - clean
@@ -742,59 +830,40 @@ export async function createCardStage(
     gu.uTime.value = boil
 
     for (const part of parts) {
-      const isBrowser = part.name.startsWith('browser')
       const i = part.order
       let z = 0
       let px = 0
       let py = 0
       let hidden = 0 // 0 → 1 while the part is sunk into the editor: its ink goes too
       if (i >= 0) {
-        // Lift one by one, float on the grid, sink home one by one, sink into the editor,
+        // Lift one by one, float in the cut-away, sink home one by one, sink into the editor,
         // then pop back out of the code, each with a little overshoot.
-        const up = backOut(smooth(0.62 + 0.06 * i, 0.86 + 0.03 * i, m1))
-        const home = backOut(smooth(0.25 + 0.06 * i, 0.5 + 0.06 * i, m2))
-        const bob = Math.sin(time * 1.4 + i * 0.8) * 0.05 * structureHold
-        const sink = smooth(0.5, 0.65, m2) - backOut(smooth(0.15 + 0.1 * i, 0.32 + 0.1 * i, m3))
-        z = LIFT[part.name] * (up - home) + bob - 0.09 * sink
+        const up = backOut(smooth(0.6 + 0.03 * i, 0.82 + 0.015 * i, m1))
+        const home = backOut(smooth(0.25 + 0.03 * i, 0.5 + 0.03 * i, m2))
+        const bob = Math.sin(time * 1.4 + i * 0.8) * 0.04 * structureHold
+        const isBlock = i < 7
+        const sink = isBlock ? smooth(0.5, 0.65, m2) - backOut(smooth(0.15 + 0.06 * i, 0.3 + 0.06 * i, m3)) : 0
+        z = LIFT[part.name] * (up - home) + bob - 0.07 * sink
         hidden = clamp01(sink)
-        // Depth that follows the cursor once it's rendered.
-        px = state.pointer.x * 0.03 * (i + 1) * settled
-        py = -state.pointer.y * 0.025 * (i + 1) * settled
+        px = state.pointer.x * 0.02 * (i + 1) * settled
+        py = -state.pointer.y * 0.015 * (i + 1) * settled
       }
       part.node.position.set(part.home.x + px, part.home.y + py, part.home.z + z)
 
-      const final =
-        part.name === 'base'
-          ? palette.ink
-          : part.name === 'thumb' || part.name === 'browser_dot1'
-            ? palette.accent
-            : part.name === 'browser'
-              ? palette.raised
-              : isBrowser
-                ? palette.soft
-                : palette.bg
-      // Each stage reaches the parts one at a time, the card first. The browser arrives already
-      // in colour, as the render converges.
+      // Each stage reaches the parts one at a time, the window first.
       const k = Math.max(0, i + 1)
-      let tone = isBrowser ? 1 : smooth(0.15 + 0.06 * k, 0.4 + 0.06 * k, m1)
-      let colorize = isBrowser ? 1 : smooth(0.02 + 0.05 * k, 0.25 + 0.05 * k, m2)
-      const fill = isBrowser ? smooth(0.75, 0.9, m3) : state.draw
+      const tone = smooth(0.15 + 0.04 * k, 0.4 + 0.04 * k, m1)
+      const colorize = smooth(0.02 + 0.03 * k, 0.25 + 0.03 * k, m2)
+      // Once real, the blocks and controls give way to the real page and chrome on the face.
+      const gone = part.name === 'window' ? 0 : smooth(0.62, 0.85, m3)
+      const fill = state.draw * (1 - gone)
       const su = part.solid.uniforms
-      if (glitching) {
-        // A flash of another stage: pencil, value study, colour or render.
-        tone = 1
-        colorize = glitch.look >= 2 ? 1 : 0
-        if (glitch.look === 0) tone = 0
-      }
-      su.uColor.value = final
-      su.uPaper.value = palette.bg
-      su.uPencil.value = palette.accent
-      su.uGraphite.value = palette.ink
+      su.uPaper.value = paper
       su.uFill.value = fill
       su.uTone.value = tone
       su.uColorize.value = colorize
-      su.uCode.value = part.name === 'base' ? editor : 0
-      su.uRender.value = glitching ? (glitch.look === 3 ? 1 : 0) : render
+      su.uCode.value = part.name === 'window' ? editor : 0
+      su.uRender.value = render
       su.uTime.value = boil
       su.uDpr.value = renderer.dpr
       su.uShine.value = settled > 0.99 ? (now * 0.2) % 1 : 0
@@ -802,15 +871,23 @@ export async function createCardStage(
 
       const lu = part.line.uniforms
       lu.uColor.value = lineColor
-      // The browser is drawn on as it arrives; the card's pencil was drawn on entry.
-      lu.uAlpha.value = isBrowser ? smooth(0.55, 0.65, m3) * 0.6 : lineAlpha * (1 - hidden)
-      lu.uDraw.value = isBrowser ? smooth(0.55, 0.85, m3) : state.draw
+      lu.uAlpha.value = lineAlpha * (1 - hidden) * (1 - gone)
+      lu.uDraw.value = state.draw
       lu.uWobble.value = wobble
       lu.uOvershoot.value = mix(1, 0.3, clean)
-      lu.uLoose.value = isBrowser ? 0 : 1 - clean
+      lu.uLoose.value = 1 - clean
       lu.uWidth.value = mix(2.4, 1.3, clean) * dpr
       lu.uRes.value = res
       lu.uTime.value = boil
+    }
+
+    // Where the labelled layers are, for the page to pin their labels to.
+    model.updateMatrixWorld()
+    for (const part of parts) {
+      if (!LABELLED.includes(part.name)) continue
+      at.set(0, 0, 0).applyMatrix4(part.node.worldMatrix)
+      camera.project(at)
+      state.anchors[part.name] = { x: (at.x * 0.5 + 0.5) * size[0], y: (0.5 - at.y * 0.5) * size[1] }
     }
 
     renderer.render({ scene, camera })
@@ -820,7 +897,6 @@ export async function createCardStage(
   function destroy() {
     cancelAnimationFrame(raf)
     ro.disconnect()
-    themeObserver.disconnect()
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
