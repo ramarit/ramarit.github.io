@@ -1466,84 +1466,30 @@ html:not(.js-motion) .nf-hint {
   display: none;
 }
 
-/* ── Readable panels ────────────────────────────────────────
-   Body copy sits straight on the WebGL field, and the cursor trail glows right under whatever
-   you're reading. When the glow is near a block (.is-shielded, set in app.ts) or it's hovered,
-   a frosted panel fades in. The blocks carry real padding and the panel fills that box
-   exactly, so spacing is even on every side and panels can never overlap their neighbours.
-   Fine pointers only: touch has no cursor glow, so phones keep the plain layout. */
+/* ── Reading blocks ─────────────────────────────────────────
+   Body copy sits straight on the WebGL field. The field keeps it readable itself: around these
+   blocks it caps the paint's luminance so text holds 4.5:1 (setQuiet in gl/field.ts), and the
+   cursor glow dims as it passes under them. These rules only keep the blocks' spacing.
+   Fine pointers only, as before, so phone layout is unchanged. */
 @media (hover: hover) and (pointer: fine) {
-  .lede,
   .prose-lg,
-  .cs-section,
   .tl-body,
   .tl-note,
   .stack-group {
     --panel-pad-y: 1.25rem;
     --panel-pad-x: 1.5rem;
-    position: relative;
-    isolation: isolate;
     padding: var(--panel-pad-y) var(--panel-pad-x);
-    border-radius: 16px;
   }
-  .lede::before,
-  .prose-lg::before,
-  .cs-section::before,
-  .tl-body::before,
-  .tl-note::before,
-  .stack-group::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: color-mix(in oklab, var(--bg) 78%, transparent);
-    backdrop-filter: blur(14px);
-    box-shadow: 0 0 0 1px var(--line);
-    opacity: 0;
-    transition: opacity 0.35s ease;
-    pointer-events: none;
+  .prose-lg {
+    --panel-pad-y: 1.75rem;
+    --panel-pad-x: 2rem;
   }
-  /* Hug the text (its own max-widths) instead of spanning the whole grid column. */
   .tl-note,
   .tl-body {
     width: fit-content;
   }
-  /* Larger reading blocks get roomier padding. */
-  .prose-lg,
-  .cs-section {
-    --panel-pad-y: 1.75rem;
-    --panel-pad-x: 2rem;
-  }
-  /* Ledes and case-study sections must stay aligned with the headings above them and keep
-     their spacing, so they take no padding: their panel is drawn outside the text instead.
-     Their neighbours are far enough away that the bleed never touches them. */
-  .lede,
-  .cs-section {
-    padding: 0;
-  }
-  .lede {
-    --panel-pad-y: 1rem;
-    --panel-pad-x: 1.25rem;
-  }
-  .lede::before,
-  .cs-section::before {
-    inset: calc(-1 * var(--panel-pad-y)) calc(-1 * var(--panel-pad-x));
-  }
-  /* About: the text card lines up with the portrait and matches its height. */
   .about-grid > .prose-lg {
     align-self: stretch;
-    border-radius: 18px;
-  }
-  /* :hover, plus .is-shielded from app.ts whenever the cursor glow is near the block. */
-  .lede:hover::before,
-  .prose-lg:hover::before,
-  .cs-section:hover::before,
-  .tl-body:hover::before,
-  .tl-note:hover::before,
-  .stack-group:hover::before,
-  .is-shielded::before {
-    opacity: 1;
   }
 }
 

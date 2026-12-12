@@ -1,4 +1,4 @@
-import { Renderer, Program, Mesh, Triangle, Vec3, Vec4 } from 'ogl'
+import { Renderer, Program, Mesh, Triangle, Texture, Vec3, Vec4 } from 'ogl'
 import { gsap } from '../core'
 
 /**
@@ -7,6 +7,7 @@ import { gsap } from '../core'
  * `structure` (0→1) quantizes it into a dot grid, which is the "code" half of canvas → code.
  * `assemble` (0→1) makes the paint build the page: a ring of dots closes in on the layout
  * targets (e.g. the work cards) and lands on their outlines, so the grid becomes the UI.
+ * `ink` (0→1) bleeds a text element (the hero name) into the paint, where the brush smears it.
  */
 
 const vertex = /* glsl */ `
@@ -18,6 +19,7 @@ void main() { vUv = uv; gl_Position = vec4(position, 0.0, 1.0); }
 
 const TRAIL = 14
 const RECTS = 6
+const QUIET = 8
 
 const fragment = /* glsl */ `
 precision highp float;
@@ -34,6 +36,11 @@ uniform vec3 uC3;
 uniform vec2 uLum; // contrast guard: [min, max] relative luminance the field may reach
 uniform vec4 uRects[${RECTS}]; // layout targets in uv: x0, y0, x1, y1 (empty when x1 <= x0)
 uniform float uAssemble;
+uniform sampler2D uInkMap; // the ink element's text, blurred, in its own box
+uniform vec4 uInkRect;     // that box in uv: x0, y0, x1, y1
+uniform float uInk;
+uniform vec4 uQuiet[${QUIET}]; // text blocks in uv: inside these the contrast guard tightens
+uniform vec2 uLumText;         // the [min, max] luminance that keeps body copy at 4.5:1
 varying vec2 vUv;
 
 vec2 hash(vec2 p) {
@@ -112,6 +119,17 @@ void main() {
   col = mix(col, uC2, smoothstep(0.25, 0.85, n2 + ink * 0.5) * 0.75);
   col = mix(col, uC3, smoothstep(0.35, 1.1, ink + n * 0.4) * 0.9);
 
+  // Name ink: sample the text mask through the brush warp and the paint's own flow, so the
+  // halo bleeds and the cursor drags it. Uses c2, not the accent, so the name keeps contrast.
+  if (uInk > 0.001) {
+    vec2 uvp = vUv - warp * 0.12 / vec2(aspect, 1.0) + vec2(n1, n2) * 0.03;
+    vec2 lp = (uvp - uInkRect.xy) / max(uInkRect.zw - uInkRect.xy, vec2(1e-4));
+    if (lp.x > 0.0 && lp.y > 0.0 && lp.x < 1.0 && lp.y < 1.0) {
+      float m = texture2D(uInkMap, lp).a;
+      col = mix(col, uC2 * 1.25, smoothstep(0.12, 0.8, m) * uInk * 0.75);
+    }
+  }
+
   if (uAssemble > 0.001) {
     col = mix(col, uBg, uAssemble * 0.6 * (1.0 - near));
     col = mix(col, uC3, ring * 0.55);
@@ -135,31 +153,64 @@ void main() {
   float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime) * 43758.5453);
   col += (g - 0.5) * 0.04;
 
-  // Contrast guard: text sits on top of this field everywhere, and the cursor trail can push
-  // any pixel bright (dark theme) or dark (light theme). Keep luminance inside uLum so body
-  // copy always holds 4.5:1, by pulling out-of-range pixels back toward the page colour.
+  // Contrast guard: the cursor trail can push any pixel bright (dark theme) or dark (light theme).
+  // Around body copy (uQuiet, with a soft feather) luminance is held inside uLumText, so the text
+  // keeps 4.5:1 on any pixel; elsewhere the looser uLum applies and the paint runs free.
+  // The glow flows under the text, sinks into smoke there, and comes back on the other side.
+  // The zone is smoke, not a box: its edge is pushed around by drifting noise, and inside it the
+  // page colour itself billows (bg ↔ c1, both inside the safe range).
+  float smokeN = fbm(p * 2.4 + vec2(t * 1.6, -t * 1.1));
+  // Blocks are joined with a smooth union first, so neighbours (e.g. the hero's two columns)
+  // become one cloud instead of separate patches with glow leaking through the gap.
+  float dq = 10.0;
+  for (int i = 0; i < ${QUIET}; i++) {
+    vec4 r = uQuiet[i];
+    if (r.z <= r.x) continue;
+    vec2 a = (r.xy - 0.5) * vec2(aspect, 1.0);
+    vec2 b = (r.zw - 0.5) * vec2(aspect, 1.0);
+    float d = sdBox(p, (a + b) * 0.5, abs(b - a) * 0.5, 0.02);
+    float h = clamp(0.5 + 0.5 * (d - dq) / 0.18, 0.0, 1.0);
+    dq = mix(d, dq, h) - 0.18 * h * (1.0 - h);
+  }
+  // Two scales of turbulence: a slow billow and fine wisps, so the edge never reads as a box.
+  dq += smokeN * 0.11 + fbm(p * 7.0 + vec2(-t * 2.4, t * 1.7) + smokeN * 2.0) * 0.07;
+  float quiet = 1.0 - smoothstep(-0.03, 0.16, dq);
+  vec2 lumRange = mix(uLum, uLumText, quiet);
+  // Smoke tone: on dark, a dim olive (c2 at 55%, ~0.02 luminance, inside the 0.043 cap) so the
+  // billows are visible; on light, c1 (paper grey, above the 0.56 floor).
+  float lightBg = step(0.5, dot(uBg, vec3(0.3333)));
+  vec3 smokeTone = mix(uC2 * 0.55, uC1, lightBg);
+  vec3 smoke = mix(uBg, smokeTone, smoothstep(-0.3, 0.5, fbm(p * 3.1 - vec2(t * 0.9, t * 1.3) + smokeN * 1.5)));
   vec3 lin = pow(max(col, 0.0), vec3(2.2));
-  vec3 bgLin = pow(uBg, vec3(2.2));
+  vec3 bgLin = pow(mix(uBg, smoke, quiet), vec3(2.2));
   vec3 Yw = vec3(0.2126, 0.7152, 0.0722);
   float Y = dot(lin, Yw);
   float Yb = dot(bgLin, Yw);
-  if (Y > uLum.y && Y > Yb) lin = mix(lin, bgLin, clamp((Y - uLum.y) / (Y - Yb), 0.0, 1.0));
-  if (Y < uLum.x && Y < Yb) lin = mix(lin, bgLin, clamp((uLum.x - Y) / (Yb - Y), 0.0, 1.0));
+  // Inside the smoke, settle toward it a little even where the paint was already in range.
+  lin = mix(lin, bgLin, quiet * 0.35);
+  Y = dot(lin, Yw);
+  if (Y > lumRange.y && Y > Yb) lin = mix(lin, bgLin, clamp((Y - lumRange.y) / (Y - Yb), 0.0, 1.0));
+  if (Y < lumRange.x && Y < Yb) lin = mix(lin, bgLin, clamp((lumRange.x - Y) / (Yb - Y), 0.0, 1.0));
   col = pow(lin, vec3(1.0 / 2.2));
 
   gl_FragColor = vec4(col, 1.0);
 }
 `
 
-type Palette = { bg: string; c1: string; c2: string; c3: string; lum: [number, number] }
-// `lum` is the contrast guard: the [min, max] relative luminance the field may reach.
-// It's open ([0, 1]) because body copy now gets a frosted panel whenever the cursor glow is near
-// it (see setupGlowShield in app.ts), so the trail can run at full brightness again.
-// To bring the guard back (e.g. if the panels go): dark [0, 0.043] and light [0.56, 1] keep
-// --ink-soft text at 4.5:1 on any pixel.
+type Palette = {
+  bg: string
+  c1: string
+  c2: string
+  c3: string
+  lum: [number, number]
+  textLum: [number, number]
+}
+// The contrast guard: the [min, max] relative luminance the field may reach. `lum` applies in
+// open space and is fully open, so the trail runs at full brightness. `textLum` applies around
+// body copy (see setQuiet): dark [0, 0.043] and light [0.56, 1] keep --ink-soft at 4.5:1.
 const palettes: Record<'dark' | 'light', Palette> = {
-  dark: { bg: '#0a0a0b', c1: '#1c1f2b', c2: '#3b4a1a', c3: '#d4ff3a', lum: [0, 1] },
-  light: { bg: '#f1eee6', c1: '#d9d3c4', c2: '#b9b1ff', c3: '#4a3cff', lum: [0, 1] },
+  dark: { bg: '#0a0a0b', c1: '#1c1f2b', c2: '#3b4a1a', c3: '#d4ff3a', lum: [0, 1], textLum: [0, 0.043] },
+  light: { bg: '#f1eee6', c1: '#d9d3c4', c2: '#b9b1ff', c3: '#4a3cff', lum: [0, 1], textLum: [0.56, 1] },
 }
 
 function hsl(h: number, s: number, l: number) {
@@ -176,7 +227,11 @@ function hex(h: string) {
 
 export type Field = {
   /** Live uniforms other modules tween with GSAP. */
-  state: { structure: number; intensity: number; vel: number; assemble: number }
+  state: { structure: number; intensity: number; vel: number; assemble: number; ink: number }
+  /** Body copy (a selector) the field keeps readable: the guard tightens around matches on screen. */
+  setQuiet: (selector: string) => void
+  /** Text element whose lines bleed into the paint as ink (null to clear). */
+  setInk: (el: HTMLElement | null) => void
   /** Elements the dots assemble onto (up to RECTS; their live rects are read each frame). */
   setTargets: (els: HTMLElement[]) => void
   /** Pull the paint toward a hue (0–360), e.g. the project in focus; null returns to the palette. */
@@ -224,13 +279,94 @@ export function createField(host: HTMLElement): Field | null {
     uC2: { value: hex(p.c2) },
     uC3: { value: hex(p.c3) },
     uLum: { value: [...p.lum] },
+    uLumText: { value: [...p.textLum] },
+    uQuiet: { value: Array.from({ length: QUIET }, () => new Vec4(0, 0, 0, 0)) },
     uRects: { value: Array.from({ length: RECTS }, () => new Vec4(0, 0, 0, 0)) },
     uAssemble: { value: 0 },
+    uInkMap: { value: new Texture(gl, { generateMipmaps: false, flipY: true }) },
+    uInkRect: { value: new Vec4(0, 0, 0, 0) },
+    uInk: { value: 0 },
   }
   const program = new Program(gl, { vertex, fragment, uniforms })
   const mesh = new Mesh(gl, { geometry: new Triangle(gl), program })
 
-  const state = { structure: 0, intensity: 0.9, vel: 0, assemble: 0 }
+  const state = { structure: 0, intensity: 0.9, vel: 0, assemble: 0, ink: 0 }
+
+  // Ink: the element's text lines drawn into a small canvas (half res, padded so the blur has
+  // room), redrawn on resize and once fonts load. Each frame only the box position updates.
+  let inkEl: HTMLElement | null = null
+  const inkCanvas = document.createElement('canvas')
+  const INK_SCALE = 0.5
+  let inkPad = 0
+  const drawInk = () => {
+    const ctx = inkCanvas.getContext('2d')
+    if (!inkEl || !ctx) return
+    const box = inkEl.getBoundingClientRect()
+    const lines = Array.from(inkEl.querySelectorAll<HTMLElement>('.line'))
+    const style = getComputedStyle(lines[0] ?? inkEl)
+    const size = parseFloat(style.fontSize) || 100
+    inkPad = size * 0.35
+    inkCanvas.width = Math.max(1, Math.ceil((box.width + inkPad * 2) * INK_SCALE))
+    inkCanvas.height = Math.max(1, Math.ceil((box.height + inkPad * 2) * INK_SCALE))
+    ctx.clearRect(0, 0, inkCanvas.width, inkCanvas.height)
+    ctx.scale(INK_SCALE, INK_SCALE)
+    ctx.font = `800 ${size}px ${style.fontFamily}`
+    ctx.textBaseline = 'alphabetic'
+    ctx.filter = `blur(${Math.round(size * 0.035)}px)`
+    ctx.fillStyle = ctx.strokeStyle = '#000'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = size * 0.04
+    const range = document.createRange()
+    for (const line of lines.length ? lines : [inkEl]) {
+      // The text's own box, not the line's: lines can be indented with padding.
+      range.selectNodeContents(line)
+      const r = range.getBoundingClientRect()
+      const x = r.left - box.left + inkPad
+      // Approximate the baseline from the line box; the blur hides the difference.
+      const y = r.top - box.top + inkPad + r.height * 0.8
+      const text = line.textContent || ''
+      ctx.strokeText(text, x, y)
+      ctx.fillText(text, x, y)
+    }
+    const tex = uniforms.uInkMap.value
+    tex.image = inkCanvas
+    tex.needsUpdate = true
+  }
+  // Quiet zones: re-query the selector now and then (pages swap under the persistent field),
+  // and each frame send the on-screen matches' boxes.
+  let quietSelector = ''
+  let quietEls: Element[] = []
+  let quietAge = 0
+  const syncQuiet = () => {
+    if (!quietSelector) return
+    if (quietAge-- <= 0) {
+      quietEls = Array.from(document.querySelectorAll(quietSelector))
+      quietAge = 30
+    }
+    const w = window.innerWidth
+    const h = window.innerHeight
+    let slot = 0
+    for (const el of quietEls) {
+      if (slot >= QUIET) break
+      const r = el.getBoundingClientRect()
+      if (r.bottom < -40 || r.top > h + 40 || r.right < 0 || r.left > w || !r.width) continue
+      uniforms.uQuiet.value[slot++].set(r.left / w, 1 - r.bottom / h, r.right / w, 1 - r.top / h)
+    }
+    for (; slot < QUIET; slot++) uniforms.uQuiet.value[slot].set(0, 0, 0, 0)
+  }
+
+  const syncInk = () => {
+    if (!inkEl) return
+    const w = window.innerWidth
+    const h = window.innerHeight
+    const r = inkEl.getBoundingClientRect()
+    uniforms.uInkRect.value.set(
+      (r.left - inkPad) / w,
+      1 - (r.bottom + inkPad) / h,
+      (r.right + inkPad) / w,
+      1 - (r.top - inkPad) / h,
+    )
+  }
   let targets: HTMLElement[] = []
 
   // Read the targets' on-screen boxes into uv space; skip ones off screen so the
@@ -249,6 +385,7 @@ export function createField(host: HTMLElement): Field | null {
   }
 
   const resize = () => {
+    if (inkEl) drawInk()
     renderer.setSize(window.innerWidth, window.innerHeight)
     uniforms.uRes.value = [window.innerWidth, window.innerHeight]
   }
@@ -280,6 +417,9 @@ export function createField(host: HTMLElement): Field | null {
     uniforms.uVel.value += (state.vel - uniforms.uVel.value) * 0.08
     uniforms.uAssemble.value += (state.assemble - uniforms.uAssemble.value) * 0.12
     if (uniforms.uAssemble.value > 0.001 && targets.length) syncRects()
+    uniforms.uInk.value += ((inkEl ? state.ink : 0) - uniforms.uInk.value) * 0.06
+    if (uniforms.uInk.value > 0.001) syncInk()
+    syncQuiet()
     renderer.render({ scene: mesh })
   }
   gsap.ticker.add(tick)
@@ -312,6 +452,7 @@ export function createField(host: HTMLElement): Field | null {
       gsap.to(uniforms[key].value, { x: target.x, y: target.y, z: target.z, duration, ease: 'snap', overwrite: true })
     }
     gsap.to(uniforms.uLum.value, { 0: next.lum[0], 1: next.lum[1], duration, ease: 'snap' })
+    gsap.to(uniforms.uLumText.value, { 0: next.textLum[0], 1: next.textLum[1], duration, ease: 'snap' })
   }
 
   const setTheme = (t: 'dark' | 'light') => {
@@ -332,6 +473,19 @@ export function createField(host: HTMLElement): Field | null {
       if (!els.length) state.assemble = 0
     },
     tint,
+    setQuiet(selector) {
+      quietSelector = selector
+      quietAge = 0
+    },
+    setInk(el) {
+      inkEl = el
+      if (!el) {
+        state.ink = 0
+        return
+      }
+      drawInk()
+      document.fonts?.ready.then(() => inkEl === el && drawInk())
+    },
     setTheme,
     destroy() {
       gsap.ticker.remove(tick)

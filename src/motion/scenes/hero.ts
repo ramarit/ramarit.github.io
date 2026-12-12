@@ -1,8 +1,10 @@
 import { gsap, ScrollTrigger, SplitText, finePointer, type Scene } from '../core'
+import { getField } from '../gl/field'
 
 /**
  * Hero: masked character intro, a craft word that scrambles between roles,
- * and variable-font letters that go thinner and wider near the cursor.
+ * and variable-font letters that go thinner and wider near the cursor. Once the letters land,
+ * the name bleeds into the paint as ink (the brush smears it) and drains as you scroll away.
  */
 export const hero: Scene = (root, c) => {
   const name = root.querySelector<HTMLElement>('[data-hero-name]')
@@ -28,6 +30,35 @@ export const hero: Scene = (root, c) => {
   intro
     .from(split.chars, { yPercent: 150, rotate: 8, duration: 1.3, stagger: 0.045, ease: 'paint' })
     .from(foot.children, { y: 26, opacity: 0, duration: 1, stagger: 0.09, ease: 'paint' }, 0.55)
+
+  // Name ink. The field starts on idle, so it may not exist yet: bind when it does.
+  const ink = { fade: 0, scroll: 1 }
+  let bound: ReturnType<typeof getField> = null
+  const inkTick = () => {
+    const field = getField()
+    if (!field) return
+    if (field !== bound) {
+      field.setInk(name)
+      bound = field
+    }
+    field.state.ink = ink.fade * ink.scroll
+  }
+  gsap.ticker.add(inkTick)
+  // Measure the ink only once the letters have landed (they slide in from below), then bleed it in.
+  const landed = 1.3 + 0.045 * Math.max(0, split.chars.length - 1)
+  intro.call(() => getField()?.setInk(name), [], landed)
+  intro.to(ink, { fade: 1, duration: 2.4, ease: 'power2.out' }, landed)
+  const inkTrigger = ScrollTrigger.create({
+    trigger: root,
+    start: 'top top',
+    end: 'bottom 30%',
+    onUpdate: (self) => (ink.scroll = 1 - self.progress),
+  })
+  const inkCleanup = () => {
+    gsap.ticker.remove(inkTick)
+    inkTrigger.kill()
+    getField()?.setInk(null)
+  }
 
   gsap.to(name, {
     yPercent: -12,
@@ -102,9 +133,13 @@ export const hero: Scene = (root, c) => {
 
     return () => {
       window.removeEventListener('pointermove', onMove)
+      inkCleanup()
       split.revert()
     }
   }
 
-  return () => split.revert()
+  return () => {
+    inkCleanup()
+    split.revert()
+  }
 }
