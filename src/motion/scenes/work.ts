@@ -44,6 +44,7 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
       card.removeEventListener('pointerleave', off)
     }
   })
+  let tinted: number | null = null
   const tick = () => {
     const field = getField()
     if (field && field !== bound) {
@@ -67,7 +68,12 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
       }
     })
     if (hovered >= 0) focus = hovered
-    if (field) field.tint(amount > 0.35 && focus >= 0 ? hues[focus] : null)
+    // Only on a change, so another section (Process) can tint the field while this one is idle.
+    const want = amount > 0.35 && focus >= 0 ? hues[focus] : null
+    if (field && want !== tinted) {
+      field.tint(want)
+      tinted = want
+    }
 
     for (const card of cards) {
       const r = card.getBoundingClientRect()

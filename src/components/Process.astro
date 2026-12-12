@@ -2,64 +2,40 @@
 import { Image } from 'astro:assets'
 import { process } from '../content/site'
 import still from '../assets/process/browser.webp'
-import curtain from '../assets/process/hotel/curtain.webp'
-import mountains from '../assets/process/hotel/mountains.webp'
-import hill from '../assets/process/hotel/hill.webp'
-import hotel from '../assets/process/hotel/hotel.webp'
-import floors from '../assets/process/hotel/floors.webp'
-import lift from '../assets/process/hotel/lift.webp'
 
-const NUMBERS = ['One', 'Two', 'Three', 'Four']
 const LABELS = { nav: 'Navigation', headline: 'Headline', image: 'Reel', card3: 'Work' }
-const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as const, decoding: 'async' as const }
 ---
 
-<!-- Idea → Launch, as the opening of a film. With motion, one pinned screen that scrolling plays:
-     a title card in the dark; curtains part on Hotel Amarit (an original miniature, modelled and
-     rendered in scripts/blender/process_hotel.py) and the camera pushes in through the doors;
-     inside, the building is cut open and a browser window rides the lift up four floors, one per
-     chapter, drawn and worked up from a pencil sketch to the real site (gl/browser.ts); at the
-     top it grows to fill the screen and becomes the page again (scenes/process.ts). Without
-     motion: the hotel as a still beside the steps as a list. -->
+<!-- Idea → Launch, in the hero's language: one scene per step, on the paint field. With motion,
+     one pinned screen: the step's name, huge, slides through sideways; the field takes the step's
+     colour; a browser window in the middle is drawn and worked up from a pencil sketch, through a
+     cut-away and code, to the real site (scenes/process.ts, gl/browser.ts, modelled in
+     scripts/blender/process_browser.py). The "spot" is an invisible box that places the window
+     at each size. Without motion or WebGL: the steps as a list beside a still of the window. -->
 <section id="process" class="process" data-section="process" data-gl="process">
   <div class="process-pin" data-process-pin>
-    <div class="process-film" aria-hidden="true">
-      <div class="process-interior" data-interior>
-        <Image class="process-floors" data-floors src={floors} alt="" widths={[1000, 2000]} sizes="300vw" loading="lazy" decoding="async" />
-      </div>
-      <div class="process-exterior" data-exterior>
-        <Image class="process-layer" data-layer="0.25" src={mountains} alt="" {...wide} />
-        <div class="process-haze"></div>
-        <Image class="process-layer" data-layer="0.6" src={hill} alt="" {...wide} />
-        <Image class="process-layer" data-layer="1" src={hotel} alt="" {...wide} />
+    <div class="process-words" aria-hidden="true">
+      <div class="process-reel" data-process-reel>
+        {process.map((step) => <span class="process-word">{step.title}</span>)}
       </div>
     </div>
 
-    <div class="process-car" data-spot="stage" aria-hidden="true" data-car></div>
+    <div class="wrap process-head">
+      <p class="eyebrow">Process</p>
+      <h2 class="h-section" data-split>From idea to launch</h2>
+    </div>
+
     <div class="process-stage" data-process-stage aria-hidden="true">
       <canvas data-process-canvas></canvas>
       <Image class="process-still" src={still} alt="" widths={[600, 1200]} sizes="(min-width: 1000px) 50vw, 90vw" loading="lazy" decoding="async" />
     </div>
-    <Image class="process-frame" data-frame src={lift} alt="" widths={[600, 1200]} sizes="70vw" loading="lazy" decoding="async" aria-hidden="true" />
-
+    <div class="process-spot" data-spot="stage" aria-hidden="true"></div>
     <div class="process-labels" aria-hidden="true">
       {Object.entries(LABELS).map(([part, text], i) => (
         <span class="process-label mono" data-label={part}>
-          fig. {i + 1}. {text}
+          {String(i + 1).padStart(2, '0')} {text}
         </span>
       ))}
-    </div>
-
-    <div class="process-curtains" aria-hidden="true" data-curtains>
-      <Image class="process-curtain is-left" src={curtain} alt="" widths={[680]} sizes="50vw" loading="lazy" />
-      <Image class="process-curtain is-right" src={curtain} alt="" widths={[680]} sizes="50vw" loading="lazy" />
-    </div>
-
-    <div class="process-head" data-process-card>
-      <p class="process-presents mono" aria-hidden="true">Ryan Amarit presents</p>
-      <p class="eyebrow">Process</p>
-      <h2 class="h-section">From idea to launch</h2>
-      <p class="process-sub" aria-hidden="true">A picture in four chapters</p>
     </div>
 
     <ol class="process-track" data-process-track>
@@ -68,7 +44,6 @@ const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as con
           <li class="process-panel" data-step={i}>
             <p class="mono process-index">
               <span class="sr-only">Step </span>0{i + 1} <span aria-hidden="true">/ 0{process.length}</span>
-              <span class="process-chapter" aria-hidden="true"> · Chapter {NUMBERS[i]}</span>
             </p>
             <h3>{step.title}</h3>
             <p class="process-body">{step.body}</p>
@@ -76,8 +51,6 @@ const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as con
         ))
       }
     </ol>
-
-    <div class="process-fade" aria-hidden="true" data-fade></div>
 
     <div class="process-progress" aria-hidden="true">
       <span class="mono" data-process-count>01</span>

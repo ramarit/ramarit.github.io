@@ -25,8 +25,8 @@ export type BrowserStage = {
   phase: number
   /** 0 → 1: how much of the first sketch has been drawn (on arrival). */
   draw: number
-  /** The set's colour behind the drawing, 0–1 RGB: the paper the pencil is on. */
-  paper: [number, number, number]
+  /** The site's theme: the drawing takes its palette (page, ink, accent) from it. */
+  theme: 'dark' | 'light'
   /** Pointer in -1…1. */
   pointer: { x: number; y: number }
   /** Where each labelled layer is, in CSS px from the stage's top left. */
@@ -365,29 +365,51 @@ const hex = (h: string) => {
 const lerp3 = (a: Vec3, b: Vec3, t: number) => new Vec3(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t))
 const rgb = (v: Vec3, a = 1) => `rgb(${Math.round(v.x * 255)} ${Math.round(v.y * 255)} ${Math.round(v.z * 255)} / ${a})`
 
-// The set's own palette (the same in light and dark: it's a set, not the page).
-const INK = hex('#2b2321')
-const CREAM = hex('#fbf6ea')
-const SOFT = hex('#8a7a70')
-const RED = hex('#c8553d')
-const TEAL = hex('#3f7f86')
-const MUSTARD = hex('#e2a93b')
-const ROSE = hex('#e9a6b3')
-const PENCIL = hex('#3b4f9a')
-const COLORS: Record<string, Vec3> = {
-  window: hex('#f3f1ec'),
-  address: hex('#ffffff'),
-  dot1: hex('#e5675e'),
-  dot2: hex('#e8b64a'),
-  dot3: hex('#62b85a'),
-  nav: TEAL,
-  headline: INK,
-  subline: SOFT,
-  image: MUSTARD,
-  card1: RED,
-  card2: TEAL,
-  card3: ROSE,
+// The site's palettes (global.css): the drawing is made of the page it sits on. Pencil is a cool
+// tint of the ink; the accent (lime in dark, indigo in light) marks the parts that matter.
+type Palette = {
+  paper: Vec3
+  raised: Vec3
+  ink: Vec3
+  soft: Vec3
+  pencil: Vec3
+  accent: Vec3
+  parts: Record<string, Vec3>
 }
+const palette = (p: { paper: string; raised: string; line: string; ink: string; soft: string; pencil: string; accent: string }): Palette => {
+  const ink = hex(p.ink)
+  const soft = hex(p.soft)
+  const accent = hex(p.accent)
+  const raised = hex(p.raised)
+  const line = hex(p.line)
+  return {
+    paper: hex(p.paper),
+    raised,
+    ink,
+    soft,
+    pencil: hex(p.pencil),
+    accent,
+    parts: {
+      window: raised,
+      address: line,
+      dot1: line,
+      dot2: line,
+      dot3: accent,
+      nav: line,
+      headline: ink,
+      subline: soft,
+      image: accent,
+      card1: line,
+      card2: line,
+      card3: line,
+    },
+  }
+}
+const PALETTES: Record<BrowserStage['theme'], Palette> = {
+  dark: palette({ paper: '#0a0a0b', raised: '#17171a', line: '#2c2c31', ink: '#f2efe8', soft: '#a9a59c', pencil: '#9fb0ff', accent: '#d4ff3a' }),
+  light: palette({ paper: '#f1eee6', raised: '#faf8f3', line: '#dcd7cb', ink: '#111110', soft: '#55524c', pencil: '#3b4f9a', accent: '#4a3cff' }),
+}
+let P = PALETTES.dark
 
 // Parts in the order they move (layers lift, are painted, sink and pop out in this order).
 const ORDER = ['nav', 'headline', 'subline', 'image', 'card1', 'card2', 'card3', 'address', 'dot1', 'dot2', 'dot3']
@@ -555,35 +577,35 @@ export async function createBrowserStage(
   const codeTex = new Texture(gl, { image: codeCanvas, generateMipmaps: false, flipY: true })
   let codeKey = ''
   const drawCode = (typed: number, caretOn: boolean, hot: number) => {
-    const key = `${Math.floor(typed)}|${caretOn}|${hot}`
+    const key = `${Math.floor(typed)}|${caretOn}|${hot}|${P === PALETTES.dark}`
     if (key === codeKey) return
     codeKey = key
     const ctx = codeCanvas.getContext('2d')!
     const W = codeCanvas.width
     const H = codeCanvas.height
-    ctx.fillStyle = rgb(CREAM)
+    ctx.fillStyle = rgb(P.raised)
     ctx.fillRect(0, 0, W, H)
     // Title bar: three dots and the file name.
-    ctx.fillStyle = rgb(lerp3(CREAM, INK, 0.07))
+    ctx.fillStyle = rgb(lerp3(P.raised, P.ink, 0.06))
     ctx.fillRect(0, 0, W, 110)
-    ;[RED, MUSTARD, TEAL].forEach((c, i) => {
+    ;[P.parts.dot1, P.parts.dot2, P.accent].forEach((c, i) => {
       ctx.fillStyle = rgb(c)
       ctx.beginPath()
       ctx.arc(70 + i * 40, 55, 13, 0, Math.PI * 2)
       ctx.fill()
     })
     ctx.font = `500 30px ${mono}`
-    ctx.fillStyle = rgb(SOFT)
+    ctx.fillStyle = rgb(P.soft)
     ctx.fillText('index.astro', 220, 66)
 
     const colors: Record<Run[1], string> = {
-      kw: rgb(RED),
-      tag: rgb(TEAL),
-      attr: rgb(SOFT),
-      str: rgb(RED),
-      expr: rgb(lerp3(MUSTARD, INK, 0.35)),
-      dim: rgb(SOFT, 0.6),
-      ink: rgb(INK),
+      kw: rgb(P.accent),
+      tag: rgb(P.ink),
+      attr: rgb(P.soft),
+      str: rgb(lerp3(P.accent, P.ink, 0.4)),
+      expr: rgb(lerp3(P.pencil, P.ink, 0.3)),
+      dim: rgb(P.soft, 0.6),
+      ink: rgb(P.ink),
     }
     ctx.font = `500 34px ${mono}`
     const lh = 70
@@ -593,10 +615,10 @@ export async function createBrowserStage(
     CODE.forEach((line, row) => {
       const y = top + row * lh
       if (row === hot) {
-        ctx.fillStyle = rgb(MUSTARD, 0.3)
+        ctx.fillStyle = rgb(P.accent, 0.12)
         ctx.fillRect(0, y - 48, W, lh - 6)
       }
-      ctx.fillStyle = rgb(SOFT, 0.5)
+      ctx.fillStyle = rgb(P.soft, 0.5)
       ctx.fillText(String(row + 1).padStart(2, ' '), 26, y)
       let x = 100
       for (const [text, kind] of line) {
@@ -612,7 +634,7 @@ export async function createBrowserStage(
       if (left > 0) caret = [100, y + lh]
     })
     if (caretOn) {
-      ctx.fillStyle = rgb(RED)
+      ctx.fillStyle = rgb(P.accent)
       ctx.fillRect(caret[0] + 3, caret[1] - 34, 16, 44)
     }
     codeTex.image = codeCanvas
@@ -685,10 +707,10 @@ export async function createBrowserStage(
         uCodeMap: { value: codeTex },
         uSiteMap: { value: siteTex },
         uSite: { value: name === 'window' ? 1 : 0 },
-        uColor: { value: COLORS[name] ?? CREAM },
+        uColor: { value: P.parts[name] ?? P.raised },
         uPaper: { value: new Vec3() },
-        uPencil: { value: PENCIL },
-        uGraphite: { value: INK },
+        uPencil: { value: P.pencil },
+        uGraphite: { value: P.ink },
         uHalf: { value: [Math.max(0.01, (b.max.x - b.min.x) / 2), Math.max(0.01, (b.max.y - b.min.y) / 2)] },
         uFill: { value: 0 },
         uCode: { value: 0 },
@@ -714,7 +736,7 @@ export async function createBrowserStage(
   const state: BrowserStage = {
     phase: 0,
     draw: 0,
-    paper: [CREAM.x, CREAM.y, CREAM.z],
+    theme: 'dark',
     pointer: { x: 0, y: 0 },
     anchors: {},
     setActive: (on) => (active = on),
@@ -751,6 +773,8 @@ export async function createBrowserStage(
   let codeStart: number | null = null
   const start = performance.now()
   const paper = new Vec3()
+  const pencil = new Vec3()
+  const ink = new Vec3()
   const at = new Vec3()
 
   const frame = () => {
@@ -808,10 +832,13 @@ export async function createBrowserStage(
     shadowProgram.uniforms.uAlpha.value = mix(0.35, 0.8, smooth(0.7, 1, m3))
     const res = [(size[0] / 2) * renderer.dpr, (size[1] / 2) * renderer.dpr]
     const dpr = Math.min(window.devicePixelRatio, 2)
-    paper.set(...state.paper)
+    P = PALETTES[state.theme]
+    paper.copy(P.paper)
+    pencil.copy(P.pencil)
+    ink.copy(P.ink)
 
     // ── Ink: blue pencil → graphite clean-up → ink in the paint stage → gone in the render ──
-    const lineColor = lerp3(lerp3(PENCIL, INK, clean), INK, smooth(0.6, 0.9, m2))
+    const lineColor = lerp3(lerp3(pencil, ink, clean), ink, smooth(0.6, 0.9, m2))
     const lineAlpha = mix(mix(0.9, 0.6, smooth(0.6, 0.9, m2)), 0, smooth(0.5, 0.85, m3))
     const wobble = mix(1, 0.35, clean)
 
@@ -819,7 +846,7 @@ export async function createBrowserStage(
     // cut-away they straighten into the grid; they're gone once painting starts.
     const loop = (now % 3.2) / 3.2
     const gu = guideProgram.uniforms
-    gu.uColor.value = lerp3(PENCIL, SOFT, clean)
+    gu.uColor.value = lerp3(pencil, lerp3(ink, paper, 0.45), clean)
     gu.uAlpha.value = mix(0.4 * (1 - smooth(0.8, 1, loop)), 0.3, clean) * (1 - smooth(0, 0.25, m2)) * state.draw
     gu.uDraw.value = mix(smooth(0, 0.4, loop), 1, clean)
     gu.uWobble.value = wobble
@@ -859,6 +886,9 @@ export async function createBrowserStage(
       const fill = state.draw * (1 - gone)
       const su = part.solid.uniforms
       su.uPaper.value = paper
+      su.uPencil.value = pencil
+      su.uGraphite.value = ink
+      su.uColor.value = P.parts[part.name] ?? P.raised
       su.uFill.value = fill
       su.uTone.value = tone
       su.uColorize.value = colorize

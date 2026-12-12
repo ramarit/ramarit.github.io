@@ -414,64 +414,57 @@ main {
 }
 
 /* ── Process (Idea → Launch) ────────────────────────────── */
-/* Static (no JS, reduced motion, or before scripts run): the hotel as a still above the steps
-   as a list. */
+/* Static (no JS, reduced motion, or before scripts run): the steps as a list beside a still of
+   the finished browser window, rendered in Blender. */
 .process {
   padding-block: clamp(5rem, 12vw, 10rem);
 }
 .process-pin {
   display: grid;
   gap: 2.5rem;
-  padding-inline: var(--gutter);
 }
-.process-film {
+@media (min-width: 900px) {
+  .process-pin {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(2rem, 6vw, 6rem);
+  }
+  .process-head {
+    grid-column: 1 / -1;
+  }
+  .process-stage {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .process-track {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+.process-stage {
   position: relative;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 0.5rem;
-  background: linear-gradient(#f9cfc9, #fdeedd);
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
 }
-.process-interior,
-.process-car,
-.process-stage,
-.process-frame,
+.process-stage canvas,
+.process-words,
+.process-spot,
 .process-labels,
-.process-curtains,
-.process-progress,
-.process-presents,
-.process-sub,
-.process-chapter,
-.process-fade {
+.process-progress {
   display: none;
 }
-.process-exterior,
-.process-layer,
-.process-haze {
-  position: absolute;
-  inset: 0;
+.process-still {
   width: 100%;
-  height: 100%;
-}
-.process-layer {
-  object-fit: cover;
-}
-.process-haze {
-  background: linear-gradient(to bottom, transparent 35%, rgb(253 236 226 / 0.55) 62%, transparent 80%);
-}
-.process-head {
-  order: -1;
+  height: auto;
 }
 .process-track {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--gutter);
   display: grid;
   gap: 1.5rem;
-}
-@media (min-width: 900px) {
-  .process-track {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+  align-content: start;
 }
 .process-panel {
   border-top: 1px solid var(--line);
@@ -494,204 +487,107 @@ main {
   max-width: 42ch;
 }
 
-/* Motion: the opening of a film, on one pinned screen (scenes/process.ts plays it). Layered back
-   to front: the cut-away building, the lift car (an invisible box, the stage spot, that places
-   the browser window), the 3D window, the car's brass frame, the hotel outside, the curtains,
-   and the title card. The film is its own world: the same colours in light and dark. */
+/* Motion: one pinned screen on the paint field, a scene per step. Behind, the step's name, huge,
+   in a reel that slides sideways from one to the next; in the middle, the browser window
+   (gl/browser.ts), placed by an invisible box, the stage spot; the copy small, bottom left. */
 .js-motion .process {
   padding-block: 0;
 }
 .js-motion .process-pin {
-  --gold: #d6a74a;
-  --film: #140e10;
-  --futura: Futura, 'Century Gothic', 'Avenir Next', var(--display);
-  /* The lift car: its width, and how far down the screen its middle sits. */
-  --lw: min(56vw, 48svh * 4.06 / 3.3, 62rem);
-  --lh: calc(var(--lw) * 3.3 / 4.06);
-  --lift-mid: 44svh;
+  --head-top: calc(var(--header-h) + clamp(0.5rem, 2svh, 1.5rem));
+  --foot: clamp(1.25rem, 4svh, 2.5rem);
   display: block;
   position: relative;
   height: 100vh;
   height: 100svh;
   overflow: hidden;
-  padding: 0;
-  background: var(--film);
-  color: #2b2321;
 }
-.js-motion .process-film {
-  position: absolute;
-  inset: 0;
-  aspect-ratio: auto;
-  border-radius: 0;
-  background: linear-gradient(#f7c6c2, #fdeedd 70%);
-}
-.js-motion .process-exterior {
-  z-index: 4;
-  background: linear-gradient(#f7c6c2, #fdeedd 70%);
-  will-change: opacity;
-}
-.js-motion .process-layer {
-  will-change: transform;
-}
-.js-motion .process-interior {
+.js-motion .process-words {
   display: block;
   position: absolute;
   inset: 0;
-  background: #3a2c33;
+  overflow: hidden;
+  pointer-events: none;
 }
-.js-motion .process-floors {
-  --fw: calc(var(--lw) * 14.4 / 4.06);
-  position: absolute;
-  left: calc(50% - var(--fw) / 2);
-  top: 0;
-  width: var(--fw);
-  max-width: none;
-  height: auto;
-  will-change: transform;
-}
-.js-motion .process-car,
-.js-motion .process-stage {
-  display: block;
-  position: absolute;
-  left: calc(50% - var(--lw) / 2);
-  top: calc(var(--lift-mid) - var(--lh) / 2);
-  width: var(--lw);
-  height: var(--lh);
-}
-/* The car's back wall: striped paper, the page the pencil draws on. */
-.js-motion .process-car {
-  z-index: 1;
-  background: repeating-linear-gradient(90deg, #f8ecd9 0 1.4rem, #f3e2ca 1.4rem 2.8rem);
-  box-shadow: inset 0 0 2.5rem rgb(43 35 33 / 0.25);
-}
-/* The 3D window is drawn anywhere on this full-screen canvas; it uses the car to place itself. */
-.js-motion .process-stage {
-  z-index: 2;
-  left: 0;
-  top: 0;
-  width: 100%;
+.js-motion .process-reel {
+  display: flex;
+  width: 400%;
   height: 100%;
+  will-change: transform;
+}
+.js-motion .process-word {
+  flex: 0 0 25%;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(5rem, min(24vw, 42svh), 26rem);
+  letter-spacing: -0.045em;
+  line-height: 0.8;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in oklab, var(--ink) 22%, transparent);
+  will-change: transform, opacity;
+}
+.js-motion .process-head {
+  position: absolute;
+  top: var(--head-top);
+  left: 0;
+  right: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.js-motion .process-head .h-section {
+  font-size: clamp(1.5rem, min(3.2vw, 5.5svh), 3rem);
+  margin-top: 0.4rem;
+}
+.js-motion .process-stage {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  max-width: none;
+  margin: 0;
 }
 .js-motion .process-stage.is-3d canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
-.js-motion .process-still {
-  position: absolute;
-  left: 50%;
-  top: var(--lift-mid);
-  width: calc(var(--lw) * 0.92);
-  height: auto;
-  translate: -50% -50%;
-}
 .js-motion .process-stage.is-3d .process-still {
   display: none;
 }
-.js-motion .process-frame {
+.js-motion .process-spot,
+.js-motion .process-still {
   display: block;
   position: absolute;
-  z-index: 3;
-  /* Line the frame's opening up with the car (see the lift in process_hotel.py: the image is
-     4.6 × 4.14 units, its middle 0.28 above the car's). */
-  --fw: calc(var(--lw) * 4.6 / 4.06);
-  left: calc(50% - var(--fw) / 2);
-  top: calc(var(--lift-mid) - var(--fw) * 4.14 / 4.6 / 2 - var(--lw) * 0.28 / 4.06);
-  width: var(--fw);
-  height: auto;
-  max-width: none;
+  left: calc(50% - min(54vw, 64svh * 1.35, 62rem) / 2);
+  width: min(54vw, 64svh * 1.35, 62rem);
+  top: calc(52svh - min(54vw, 64svh * 1.35, 62rem) / 1.35 / 2);
+  height: calc(min(54vw, 64svh * 1.35, 62rem) / 1.35);
+}
+.js-motion .process-spot {
+  visibility: hidden;
   pointer-events: none;
 }
-.js-motion .process-car,
-.js-motion .process-stage,
-.js-motion .process-frame,
-.js-motion .process-interior {
-  will-change: transform, opacity;
+.js-motion .process-still {
+  object-fit: contain;
 }
-
-.js-motion .process-curtains {
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-}
-.js-motion .process-curtain {
-  position: absolute;
-  top: -2%;
-  width: 52%;
-  height: 104%;
-  object-fit: cover;
-  will-change: transform;
-}
-.js-motion .process-curtain.is-left {
-  left: 0;
-  transform-origin: left top;
-}
-.js-motion .process-curtain.is-right {
-  right: 0;
-  transform: scaleX(-1); /* mirrored; scenes/process.ts takes over */
-}
-
-/* The title card, in the dark before the curtains part. */
-.js-motion .process-head {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 0.9rem;
-  text-align: center;
-  color: var(--gold);
-  pointer-events: none;
-}
-.js-motion .process-head > * {
-  margin: 0;
-}
-.js-motion .process-presents,
-.js-motion .process-sub {
-  display: block;
-  font-family: var(--futura);
-  font-size: clamp(0.7rem, 1.6svh, 0.9rem);
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: #e9a2b4;
-}
-.js-motion .process-head .eyebrow {
-  justify-content: center;
-  color: #e9a2b4;
-}
-.js-motion .process-head .h-section {
-  font-family: var(--futura);
-  font-weight: 500;
-  font-size: clamp(2rem, min(7vw, 10svh), 6rem);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1;
-  padding: 0.5em 0.8em;
-  border-block: 2px solid var(--gold);
-}
-
-/* The cut-away's labels: typed slips pinned to the layers (positioned by scenes/process.ts). */
+/* The cut-away's labels, pinned to the layers (positioned by scenes/process.ts). */
 .js-motion .process-labels {
   display: block;
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 2;
   pointer-events: none;
 }
 .js-motion .process-label {
   position: absolute;
   left: 0;
   top: 0;
-  padding: 0.3em 0.6em;
-  font-size: clamp(0.6rem, 1.4svh, 0.75rem);
-  letter-spacing: 0.06em;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   white-space: nowrap;
-  color: #2b2321;
-  background: #fdfbf6;
-  box-shadow: 0 0.15rem 0.35rem rgb(43 35 33 / 0.25);
+  color: var(--ink);
   opacity: 0;
   visibility: hidden;
   will-change: transform, opacity;
@@ -700,118 +596,89 @@ main {
   content: '';
   position: absolute;
   top: 50%;
-  right: 100%;
-  width: 2.25rem;
-  border-top: 1px solid #2b2321;
+  right: calc(100% + 0.5rem);
+  width: 2rem;
+  border-top: 1px solid var(--accent);
 }
 .js-motion .process-label.is-left::before {
   right: auto;
-  left: 100%;
+  left: calc(100% + 0.5rem);
 }
-
-/* The copy: a brass-edged plaque below the lift. */
 .js-motion .process-track {
   position: absolute;
-  z-index: 4;
-  left: 50%;
-  bottom: clamp(3rem, 8svh, 5rem);
-  translate: -50% 0;
-  width: min(36rem, calc(100vw - 2 * var(--gutter)));
+  z-index: 2;
+  left: var(--gutter);
+  bottom: var(--foot);
+  width: min(26rem, calc(100vw - 2 * var(--gutter)));
+  padding: 0;
   display: grid;
   gap: 0;
-  grid-template-columns: none;
-  opacity: 0;
-  visibility: hidden;
 }
 .js-motion .process-panel {
   grid-area: 1 / 1;
-  border: 2px solid var(--gold);
-  outline: 1px solid var(--gold);
-  outline-offset: 3px;
-  padding: 0.9rem 1.25rem 1rem;
-  background: #fbf1e4;
-  text-align: center;
+  border-top: 0;
+  padding-top: 0;
   will-change: transform, opacity;
 }
-.js-motion .process-index {
-  display: inline;
-  font-family: var(--futura);
-  font-size: 0.7rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: #9e2b3a;
-}
-.js-motion .process-chapter {
-  display: inline;
-}
+/* The giant word names the step; the panel keeps its heading for screen readers. */
 .js-motion .process-panel h3 {
-  font-family: var(--futura);
-  font-weight: 500;
-  font-size: clamp(1.1rem, 2.6svh, 1.5rem);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  margin: 0.3rem 0 0.35rem;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .js-motion .process-body {
-  max-width: none;
-  font-size: clamp(0.85rem, min(1.2vw, 2.1svh), 1.05rem);
-  color: #4a3c36;
+  font-size: clamp(0.9rem, min(1.15vw, 2.1svh), 1.05rem);
 }
 .js-motion .process-progress {
   position: absolute;
-  z-index: 4;
-  left: 50%;
-  bottom: clamp(1rem, 3svh, 1.75rem);
-  translate: -50% 0;
+  z-index: 2;
+  right: var(--gutter);
+  bottom: var(--foot);
   display: flex;
   align-items: center;
   gap: 0.9rem;
   font-size: 0.75rem;
-  color: var(--gold);
-  opacity: 0;
+  color: var(--ink-soft);
 }
 .js-motion .process-progress i {
   display: block;
-  width: clamp(5rem, 14vw, 12rem);
+  width: clamp(4rem, 12vw, 10rem);
   height: 2px;
-  background: rgb(214 167 74 / 0.3);
+  background: var(--line);
 }
 .js-motion .process-progress b {
   display: block;
   height: 100%;
-  background: var(--gold);
+  background: var(--accent);
   transform-origin: left;
   transform: scaleX(0);
 }
-/* The last frame: the window has filled the screen, and dissolves into the page. */
-.js-motion .process-fade {
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 7;
-  background: var(--bg);
-  opacity: 0;
-  pointer-events: none;
-}
-/* Portrait and narrow: the lift takes the width; the building runs off both sides. */
-@media (max-aspect-ratio: 1/1) {
-  .js-motion .process-pin {
-    --lw: calc(100vw - 2 * var(--gutter));
-    --lift-mid: 38svh;
+/* Portrait and narrow: the window takes the width, a little higher; the copy below it. */
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  .js-motion .process-spot,
+  .js-motion .process-still {
+    --sw: calc(100vw - 2 * var(--gutter));
+    left: var(--gutter);
+    width: var(--sw);
+    top: calc(44svh - var(--sw) / 1.35 / 2);
+    height: calc(var(--sw) / 1.35);
+  }
+  .js-motion .process-word {
+    font-size: clamp(4rem, 30vw, 12rem);
+  }
+  .js-motion .process-track {
+    bottom: calc(var(--foot) + 2rem);
+  }
+  .js-motion .process-progress {
+    left: var(--gutter);
+    right: auto;
   }
 }
-/* Short landscape (phones on their side): a smaller car, and the copy without its heading. */
+/* Short landscape: a smaller window, the copy smaller. */
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
-  .js-motion .process-pin {
-    --lw: min(48vw, 52svh * 4.06 / 3.3);
-    --lift-mid: 36svh;
-  }
-  .js-motion .process-panel {
-    padding: 0.4rem 0.8rem 0.5rem;
-  }
-  .js-motion .process-panel h3 {
-    display: none;
-  }
   .js-motion .process-body {
     font-size: 0.8rem;
   }
