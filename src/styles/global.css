@@ -606,7 +606,7 @@ main {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
-  stroke-dasharray: 4 3;
+  stroke-dasharray: 2 1.5;
 }
 .process-redlines line {
   stroke: var(--redline);
@@ -631,6 +631,49 @@ main {
   background: var(--redline);
   color: #fff;
 }
+/* The tokens, top right of the layout. */
+.process-tokens {
+  position: absolute;
+  padding: 1rem 1.1rem;
+  border: 1px dashed color-mix(in oklab, var(--accent) 70%, transparent);
+  background: color-mix(in oklab, var(--bg) 80%, transparent);
+  font-size: 0.72rem;
+}
+.process-tokens p {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  line-height: 2;
+}
+.process-tokens i {
+  font-style: normal;
+  color: var(--ink-soft);
+  min-width: 7.5ch;
+}
+.process-tokens b {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1px solid var(--line);
+}
+.process-tokens-head {
+  color: var(--accent);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 0.3rem;
+}
+
+/* The sketch: graphite for the lines and lettering, blue for construction, red for notes. */
+.process {
+  --graphite: #e8e4da;
+  --guide: #6b84cc;
+  --note: #ff7a66;
+  --hand: 'Caveat', 'Bradley Hand', cursive;
+}
+:root[data-theme='light'] .process {
+  --graphite: #36363c;
+  --guide: #8fb0e8;
+  --note: #c8432f;
+}
 .process-take {
   display: none;
 }
@@ -639,14 +682,128 @@ main {
 }
 .process-take path {
   fill: none;
-  stroke: var(--pencil);
-  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 1;
 }
+.process-take .guide {
+  stroke: var(--guide);
+  stroke-width: 0.9;
+  opacity: 0.75;
+}
+.process-take .ink {
+  stroke: var(--graphite);
+  stroke-width: 1.6;
+}
+.process-take .ink-soft {
+  stroke-width: 1.15;
+  opacity: 0.7;
+}
+.process-take .note-line {
+  stroke: var(--note);
+  stroke-width: 1.5;
+}
+.process-take text {
+  font-family: var(--hand);
+  stroke: none;
+}
+.process-take .hand {
+  fill: var(--graphite);
+  font-weight: 600;
+}
+.process-take .hand-soft {
+  opacity: 0.7;
+}
+.process-take .note {
+  fill: var(--note);
+  font-weight: 500;
+}
 
-/* The build line. */
+/* Top right, per stage: the stylesheet (code), the numbers (shipped). */
+.process-aside {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .js-motion .process-css,
+  .js-motion .process-stats {
+    display: block;
+    position: absolute;
+    top: calc(var(--header-h) + clamp(1rem, 5svh, 3.5rem) + 1.75rem);
+    right: var(--gutter);
+    width: min(24rem, 30vw);
+  }
+}
+.process-stats {
+  margin: 0;
+}
+.process-stats div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.process-stats dt {
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.process-stats dd {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 650;
+  font-size: clamp(1.4rem, 2.2vw, 2.2rem);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The caption: what you're looking at, through every stage, where the eyebrow sits. */
+.process-hud {
+  display: none;
+}
+.js-motion .process-real .process-head .eyebrow,
+.process-ghost {
+  visibility: hidden;
+}
+.js-motion .process-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1.1rem;
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--header-h) + clamp(1rem, 5svh, 3.5rem));
+  left: var(--gutter);
+  right: var(--gutter);
+  pointer-events: none;
+}
+.process-hud p {
+  overflow: hidden;
+}
+.process-hud span {
+  display: inline-block;
+}
+.process-hud-step {
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.process-hud-note {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+/* The build line, and its knob: drag it, or press it. */
+.js-motion .process-build {
+  touch-action: pan-y;
+}
+.js-motion .process-build.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
 .js-motion .process-sweep {
   display: block;
   position: absolute;
@@ -658,15 +815,36 @@ main {
   margin-left: -1px;
   background: var(--accent);
   box-shadow: 0 0 24px 2px color-mix(in oklab, var(--accent) 60%, transparent);
-  opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
+  will-change: transform;
 }
-.process-sweep span {
+/* A glow trailing behind the line, over what it has just built. */
+.process-sweep::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 1px;
+  width: 22vw;
+  background: linear-gradient(to right, transparent, color-mix(in oklab, var(--accent) 12%, transparent));
+  transition: opacity 0.4s;
+}
+.process-sweep.is-parked {
+  background: color-mix(in oklab, var(--accent) 45%, transparent);
+  box-shadow: none;
+}
+.process-sweep.is-parked::before {
+  opacity: 0;
+}
+.process-knob {
   position: absolute;
   top: 50%;
   left: 12px;
-  padding: 0.3rem 0.7rem;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  padding: 0.45rem 0.85rem;
+  border: 0;
   border-radius: 999px;
   font-size: 0.72rem;
   letter-spacing: 0.08em;
@@ -674,8 +852,19 @@ main {
   white-space: nowrap;
   background: var(--accent);
   color: var(--bg);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  transition: scale 0.2s;
 }
-.process-sweep.is-flip span {
+.process-knob:hover {
+  scale: 1.06;
+}
+.process-knob:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.process-sweep.is-flip .process-knob {
   left: auto;
   right: 12px;
 }

@@ -18,6 +18,12 @@ const pad = (n: number) => String(n).padStart(2, '0')
           <p class="eyebrow">Process</p>
           <h2 class="h-section process-title">From idea to launch</h2>
         </header>
+        <!-- Shipped: measured on this visit (scenes/process.ts fills it in). -->
+        <dl class="process-aside process-stats" aria-hidden="true">
+          <div><dt class="mono">Loaded in</dt><dd data-stat="load">0.0s</dd></div>
+          <div><dt class="mono">Page weight</dt><dd data-stat="weight">0 KB</dd></div>
+          <div><dt class="mono">Frame rate</dt><dd data-stat="fps">0 fps</dd></div>
+        </dl>
         <ol class="process-track">
           {
             process.map((step, i) => (
@@ -37,8 +43,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
       <!-- Its source, laid out where each part lands. -->
       <div class="process-layer process-code" data-layer="2" aria-hidden="true">
         <header class="process-head">
-          <p class="process-src"><i>&lt;</i><b>section</b> <em>id</em>=<s>"process"</s><i>&gt;</i></p>
-          <p class="process-src"><i>&lt;</i><b>p</b> <em>class</em>=<s>"eyebrow"</s><i>&gt;</i>Process<i>&lt;/</i><b>p</b><i>&gt;</i></p>
+          <p class="eyebrow process-ghost">Process</p>
           <p class="process-src process-src-title">
             <i>&lt;</i><b>h2</b><i>&gt;</i>From idea to launch<i>&lt;/</i><b>h2</b><i>&gt;</i><span class="process-caret"></span>
           </p>
@@ -56,6 +61,17 @@ const pad = (n: number) => String(n).padStart(2, '0')
             ))
           }
         </ol>
+        <div class="process-aside process-css">
+          <p class="process-src"><b>.process-title</b> <i>{'{'}</i></p>
+          <p class="process-src process-src-in"><em>font</em><i>:</i> 650 <u>clamp(2.6rem, 9.5vw, 10rem)</u>/.95 <s>var(--display)</s><i>;</i></p>
+          <p class="process-src process-src-in"><em>letter-spacing</em><i>:</i> <u>-0.035em</u><i>;</i></p>
+          <p class="process-src"><i>{'}'}</i></p>
+          <p class="process-src"><b>.process-track</b> <i>{'{'}</i></p>
+          <p class="process-src process-src-in"><em>display</em><i>:</i> grid<i>;</i></p>
+          <p class="process-src process-src-in"><em>grid-template-columns</em><i>:</i> <u>repeat(4, 1fr)</u><i>;</i></p>
+          <p class="process-src process-src-in"><em>gap</em><i>:</i> <u>clamp(1.25rem, 2.5vw, 2.5rem)</u><i>;</i></p>
+          <p class="process-src"><i>{'}'}</i></p>
+        </div>
       </div>
 
       <!-- The measured layout and the pencil sketch: drawn by scenes/process.ts. -->
@@ -67,7 +83,17 @@ const pad = (n: number) => String(n).padStart(2, '0')
         <svg data-sketch></svg>
       </div>
 
-      <div class="process-sweep" data-sweep aria-hidden="true"><span class="mono" data-sweep-label></span></div>
+      <!-- What you're looking at, through every stage. -->
+      <div class="process-hud" aria-hidden="true">
+        <p class="eyebrow">Process</p>
+        <p class="process-hud-step mono"><span data-hud-step>01 / 04 Sketch</span></p>
+        <p class="process-hud-note"><span data-hud-note>Drawn before it's built</span></p>
+      </div>
+
+      <!-- The build line: scroll moves it, or drag it (or press it to go to the next stage). -->
+      <div class="process-sweep" data-sweep>
+        <button class="process-knob mono" type="button" data-knob><span data-sweep-label></span></button>
+      </div>
     </div>
   </div>
 </section>
