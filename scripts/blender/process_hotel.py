@@ -4,11 +4,10 @@ Builds and renders Hotel Amarit, the set of the Process section, in Blender.
 Run headless from the repo root (renders on the GPU where there is one):
   /Applications/Blender.app/Contents/MacOS/Blender -b -P scripts/blender/process_hotel.py
 
-An original grand hotel, built as a lit miniature: a pastel, symmetrical building on a hill under
+An original hotel, built as a lit miniature: a pastel, symmetrical building on a hill under
 mountains, and its dollhouse cross-section: four floors, one per chapter, around a lift shaft.
 Everything is rendered in layers the page moves at different speeds, for depth:
 
-  src/assets/process/hotel/curtain.webp     one velvet stage curtain (mirrored for the other)
   src/assets/process/hotel/mountains.webp   the establishing shot, back to front …
   src/assets/process/hotel/hill.webp
   src/assets/process/hotel/hotel.webp
@@ -55,15 +54,49 @@ INK = '#2b2321'
 _mats = {}
 
 
-def mat(color, rough=0.55, metal=0.0, emit=None, strength=0.0, sheen=0.0):
-    key = (color, rough, metal, emit, strength, sheen)
+def mat(color, rough=0.55, metal=0.0, emit=None, strength=0.0, sheen=0.0, grain=1.0, scale=38.0):
+    """A material for a model, not CG: the colour varies a little across a surface like paint,
+    and a fine bump gives it the grain of plaster, paper or flocking (`grain` scales it)."""
+    key = (color, rough, metal, emit, strength, sheen, grain, scale)
     if key in _mats:
         return _mats[key]
     m = bpy.data.materials.new(color)
     m.use_nodes = True
-    b = m.node_tree.nodes['Principled BSDF']
-    b.inputs['Base Color'].default_value = lin(color)
-    b.inputs['Roughness'].default_value = rough
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    fine = nt.nodes.new('ShaderNodeTexNoise')
+    fine.inputs['Scale'].default_value = scale
+    fine.inputs['Detail'].default_value = 8
+    fine.inputs['Roughness'].default_value = 0.65
+    nt.links.new(coord.outputs['Object'], fine.inputs['Vector'])
+    broad = nt.nodes.new('ShaderNodeTexNoise')
+    broad.inputs['Scale'].default_value = 2.2
+    broad.inputs['Detail'].default_value = 3
+    nt.links.new(coord.outputs['Object'], broad.inputs['Vector'])
+    # Colour: ±6% blotches, like hand-mixed paint.
+    tint = nt.nodes.new('ShaderNodeMix')
+    tint.data_type = 'RGBA'
+    tint.blend_type = 'MULTIPLY'
+    tint.inputs['Factor'].default_value = 1.0
+    tint.inputs[6].default_value = lin(color)
+    ramp = nt.nodes.new('ShaderNodeMapRange')
+    ramp.inputs['To Min'].default_value = 1 - 0.07 * grain
+    ramp.inputs['To Max'].default_value = 1 + 0.05 * grain
+    nt.links.new(broad.outputs['Fac'], ramp.inputs['Value'])
+    nt.links.new(ramp.outputs['Result'], tint.inputs[7])
+    nt.links.new(tint.outputs[2], b.inputs['Base Color'])
+    # Roughness wanders a little, and the surface has a fine tooth.
+    rr = nt.nodes.new('ShaderNodeMapRange')
+    rr.inputs['To Min'].default_value = max(0.05, rough - 0.12)
+    rr.inputs['To Max'].default_value = min(1.0, rough + 0.12)
+    nt.links.new(fine.outputs['Fac'], rr.inputs['Value'])
+    nt.links.new(rr.outputs['Result'], b.inputs['Roughness'])
+    bump = nt.nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 0.22 * grain
+    bump.inputs['Distance'].default_value = 0.02
+    nt.links.new(fine.outputs['Fac'], bump.inputs['Height'])
+    nt.links.new(bump.outputs['Normal'], b.inputs['Normal'])
     b.inputs['Metallic'].default_value = metal
     if sheen:
         b.inputs['Sheen Weight'].default_value = sheen
@@ -88,7 +121,7 @@ def reset():
         scene.cycles.device = 'GPU'
     except Exception:
         scene.cycles.device = 'CPU'
-    scene.cycles.samples = 96
+    scene.cycles.samples = 128
     scene.cycles.use_denoising = True
     scene.render.film_transparent = True
     scene.view_settings.view_transform = 'AgX'
@@ -102,7 +135,7 @@ def reset():
     return scene, world
 
 
-def box(x0, x1, y0, y1, z0, z1, m, bevel=0.0, name='box'):
+def box(x0, x1, y0, y1, z0, z1, m, bevel=0.018, name='box'):
     bpy.ops.mesh.primitive_cube_add(size=1, location=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
     o = bpy.context.active_object
     o.name = name
@@ -110,8 +143,9 @@ def box(x0, x1, y0, y1, z0, z1, m, bevel=0.0, name='box'):
     bpy.ops.object.transform_apply(scale=True)
     if bevel:
         mod = o.modifiers.new('b', 'BEVEL')
-        mod.width = bevel
+        mod.width = min(bevel, (x1 - x0) * 0.3, (y1 - y0) * 0.3, (z1 - z0) * 0.3)
         mod.segments = 2
+        mod.harden_normals = False
     o.data.materials.append(m)
     return o
 
@@ -119,6 +153,7 @@ def box(x0, x1, y0, y1, z0, z1, m, bevel=0.0, name='box'):
 def cyl(x, y, z0, z1, r, m, verts=24):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=z1 - z0, location=(x, y, (z0 + z1) / 2))
     o = bpy.context.active_object
+    bpy.ops.object.shade_smooth()
     o.data.materials.append(m)
     return o
 
@@ -192,55 +227,6 @@ def want(name):
     return not ONLY or name in ONLY
 
 
-# ═══ Curtain ═══════════════════════════════════════════════════════════
-if want('curtain'):
-    scene, world = reset()
-    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.02, 0.01, 0.01, 1)
-    bm = bmesh.new()
-    bmesh.ops.create_grid(bm, x_segments=220, y_segments=60, size=0.5)
-    for v in bm.verts:
-        u, t = v.co.x + 0.5, v.co.y + 0.5  # 0…1 across, bottom → top
-        x = u * 6
-        # Folds: deep and regular at the top where it's gathered, looser towards the hem.
-        folds = math.sin(x * 4.6) * 0.32 + math.sin(x * 9.7 + 1.3) * 0.08
-        sway = math.sin(x * 1.3 + t * 2) * 0.12 * (1 - t)
-        v.co = (x - 3, folds * (0.75 + 0.25 * t) + sway, t * 10)
-    o = bpy.data.objects.new('curtain', bpy.data.meshes.new('curtain'))
-    bm.to_mesh(o.data)
-    bm.free()
-    scene.collection.objects.link(o)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    velvet = mat('#7a1426', 0.62, sheen=1.0)
-    o.data.materials.append(velvet)
-    # A gold fringe along the hem and a tie-back band of braid.
-    gold = mat(GOLD, 0.32, 0.9)
-    for i in range(46):
-        x = -2.95 + i * 5.9 / 45
-        y = math.sin((x + 3) * 4.6) * 0.32 * 0.75 + math.sin((x + 3) * 9.7 + 1.3) * 0.06 - 0.06
-        cyl(x, y, -0.32, 0.12, 0.035, gold, 8)
-        sphere(x, y, -0.36, 0.07, gold, 12)
-    braid = bpy.data.objects.new('braid', bpy.data.curves.new('braid', 'CURVE'))
-    braid.data.dimensions = '3D'
-    braid.data.bevel_depth = 0.07
-    sp = braid.data.splines.new('POLY')
-    sp.points.add(239)
-    for i, pt in enumerate(sp.points):
-        x = -3 + i * 6 / 239
-        pt.co = (x, math.sin((x + 3) * 4.6) * 0.32 * 0.75 + math.sin((x + 3) * 9.7 + 1.3) * 0.06 - 0.06, 0.16, 1)
-    braid.data.materials.append(gold)
-    scene.collection.objects.link(braid)
-    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
-    cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = 10.45
-    cam.location = (0, -20, 4.8)
-    cam.rotation_euler = (math.pi / 2, 0, 0)
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    area('key', (-9, -5, 12), (0, 0, 5), 3400, 4, '#ffe7d1')
-    area('rim', (8, -2, 4), (0, 0, 4), 900, 3, '#ff9fb3')
-    render(scene, 'curtain', 680, 1200)
-
 # ═══ Establishing shot: mountains, hill, hotel ════════════════════════
 if want('mountains') or want('hill') or want('hotel'):
     scene, world = reset()
@@ -253,7 +239,7 @@ if want('mountains') or want('hill') or want('hotel'):
     # Mountains: faceted peaks with snow caps, far behind, symmetric about the hotel.
     for x, h, r, y in [(-34, 26, 15, 90), (34, 26, 15, 90), (-18, 34, 17, 105), (18, 34, 17, 105),
                        (0, 40, 19, 120), (-52, 20, 14, 85), (52, 20, 14, 85)]:
-        m = cone(x, y, -6, r, h, mat(LILAC, 0.9), 7)
+        m = cone(x, y, -6, r, h, mat(LILAC, 0.9, grain=2.0, scale=3), 7)
         m.rotation_euler.z = random.random()
         cap = cone(x, y, -6 + h * 0.62, r * 0.38 + 0.2, h * 0.38 + 0.05, mat(SNOW, 0.8), 7)
         cap.rotation_euler.z = m.rotation_euler.z
@@ -264,7 +250,7 @@ if want('mountains') or want('hill') or want('hotel'):
     hill = bpy.context.active_object
     hill.scale = (70, 34, 24)
     bpy.ops.object.shade_smooth()
-    hill.data.materials.append(mat(SAGE, 0.95))
+    hill.data.materials.append(mat(SAGE, 0.95, grain=3.0, scale=6))
     layers['hill'].append(hill)
     for side in (-1, 1):
         for row in range(4):
@@ -272,7 +258,7 @@ if want('mountains') or want('hill') or want('hotel'):
                 x = side * (16 + k * 5.5 + row * 2.2)
                 y = -6 + row * 6 + k * 1.2
                 z = -0.25 - (abs(x) - 14) ** 2 / 130 - row * 0.3
-                tr = cone(x, y, z, 1.5 + random.random() * 0.4, 6 + random.random() * 2.5, mat(PINE, 0.85), 10)
+                tr = cone(x, y, z, 1.5 + random.random() * 0.4, 6 + random.random() * 2.5, mat(PINE, 0.95, grain=3.5, scale=9), 10)
                 layers['hill'].append(tr)
 
     # The hotel: a central block with a cupola, two wings, pink with cream trim and a plum roof.
@@ -319,7 +305,6 @@ if want('mountains') or want('hill') or want('hotel'):
     hotel.append(awning)
     for s in range(3):
         hotel.append(box(-2.4 + s * 0.3, 2.4 - s * 0.3, -5.4 + s * 0.45, -4, 0.3 * s - 0.3, 0.3 * s, mat(CREAM, 0.6)))
-    hotel.append(text('HOTEL AMARIT', 0, -4.45, 12.15, 1.05, mat(GOLD, 0.3, 1.0), 0.08, spacing=1.15))
     for s in (-1, 1):
         x = s * 10.5
         hotel.append(cyl(x, 0.6, 10.2, 13.6, 0.05, mat(GOLD, 0.3, 1.0), 8))
@@ -342,12 +327,16 @@ if want('mountains') or want('hill') or want('hotel'):
     cam.data.lens = 40
     cam.location = (0, -62, 7.5)
     cam.rotation_euler = (math.radians(88), 0, 0)
+    cam.data.dof.use_dof = True
+    cam.data.dof.focus_distance = 58
+    cam.data.dof.aperture_fstop = 1.4
     scene.collection.objects.link(cam)
     scene.camera = cam
     sun = bpy.data.lights.new('sun', 'SUN')
     sun.energy = 3.6
     sun.color = lin('#fff0dc')[:3]
-    sun.angle = math.radians(8)
+    sun.angle = math.radians(14)
+    area('fill', (0, -40, 20), (0, 0, 6), 9000, 30, '#ffe2e6')
     so = bpy.data.objects.new('sun', sun)
     so.rotation_euler = (math.radians(55), math.radians(-25), math.radians(-30))
     scene.collection.objects.link(so)
@@ -404,7 +393,7 @@ if want('floors'):
         dial.rotation_euler.x = math.pi / 2
         dial.location = (-1.9, 1.0, z + 3.85)
         box(-1.5, 1.5, 1.05, 1.3, z + 3.68, z + 4.05, mat(INK, 0.5))
-        text(sign, 0, 1.02, z + 3.865, 0.24, gold, 0.01, spacing=1.25)
+        # The sign's lettering is set on the page, in the site's own type (Process.astro).
         # Chandeliers, mirrored.
         for x in (-4.0, 4.0):
             cyl(x, 0, z + FLOOR - 0.9, z + FLOOR - 0.4, 0.02, gold, 6)

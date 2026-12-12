@@ -2,21 +2,26 @@
 import { Image } from 'astro:assets'
 import { process } from '../content/site'
 import still from '../assets/process/browser.webp'
-import curtain from '../assets/process/hotel/curtain.webp'
 import mountains from '../assets/process/hotel/mountains.webp'
 import hill from '../assets/process/hotel/hill.webp'
 import hotel from '../assets/process/hotel/hotel.webp'
 import floors from '../assets/process/hotel/floors.webp'
 import lift from '../assets/process/hotel/lift.webp'
 
-const NUMBERS = ['One', 'Two', 'Three', 'Four']
+// The cut-away's floors (scripts/blender/process_hotel.py, in its units): each floor's sign plate,
+// as a share of the building image, so the lettering can be set in the site's own type.
+const BUILDING = { w: 14.4, h: 24.4, base: 1.4, floor: 5 }
+const sign = (i: number) => {
+  const z = BUILDING.base + i * BUILDING.floor + 4.05 // the plate's top
+  return `left:${((7.2 - 1.5) / BUILDING.w) * 100}%;width:${(3 / BUILDING.w) * 100}%;top:${((BUILDING.h - z) / BUILDING.h) * 100}%;height:${(0.37 / BUILDING.h) * 100}%`
+}
 const LABELS = { nav: 'Navigation', headline: 'Headline', image: 'Reel', card3: 'Work' }
 const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as const, decoding: 'async' as const }
 ---
 
-<!-- Idea → Launch, as the opening of a film. With motion, one pinned screen that scrolling plays:
-     a title card in the dark; curtains part on Hotel Amarit (an original miniature, modelled and
-     rendered in scripts/blender/process_hotel.py) and the camera pushes in through the doors;
+<!-- Idea → Launch, played by scrolling on one pinned screen: velvet curtains close over the hero
+     (gl/curtain.ts), then part on a hotel with Ryan's name on it (an original miniature, modelled
+     and rendered in scripts/blender/process_hotel.py) and the camera pushes in through the doors;
      inside, the building is cut open and a browser window rides the lift up four floors, one per
      chapter, drawn and worked up from a pencil sketch to the real site (gl/browser.ts); at the
      top it grows to fill the screen and becomes the page again (scenes/process.ts). Without
@@ -25,13 +30,21 @@ const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as con
   <div class="process-pin" data-process-pin>
     <div class="process-film" aria-hidden="true">
       <div class="process-interior" data-interior>
-        <Image class="process-floors" data-floors src={floors} alt="" widths={[1000, 2000]} sizes="300vw" loading="lazy" decoding="async" />
+        <div class="process-building" data-floors>
+          <Image class="process-floors" src={floors} alt="" widths={[1000, 2000]} sizes="300vw" loading="lazy" decoding="async" />
+          {process.map((step, i) => (
+            <span class="process-sign" style={sign(i)}>{step.title}</span>
+          ))}
+        </div>
       </div>
       <div class="process-exterior" data-exterior>
-        <Image class="process-layer" data-layer="0.25" src={mountains} alt="" {...wide} />
+        <div class="process-layer" data-layer="0.25"><Image src={mountains} alt="" {...wide} /></div>
         <div class="process-haze"></div>
-        <Image class="process-layer" data-layer="0.6" src={hill} alt="" {...wide} />
-        <Image class="process-layer" data-layer="1" src={hotel} alt="" {...wide} />
+        <div class="process-layer" data-layer="0.6"><Image src={hill} alt="" {...wide} /></div>
+        <div class="process-layer" data-layer="1">
+          <Image src={hotel} alt="" {...wide} />
+          <span class="process-name">Ryan Amarit</span>
+        </div>
       </div>
     </div>
 
@@ -51,15 +64,12 @@ const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as con
     </div>
 
     <div class="process-curtains" aria-hidden="true" data-curtains>
-      <Image class="process-curtain is-left" src={curtain} alt="" widths={[680]} sizes="50vw" loading="lazy" />
-      <Image class="process-curtain is-right" src={curtain} alt="" widths={[680]} sizes="50vw" loading="lazy" />
+      <canvas data-curtain-canvas></canvas>
     </div>
 
     <div class="process-head" data-process-card>
-      <p class="process-presents mono" aria-hidden="true">Ryan Amarit presents</p>
       <p class="eyebrow">Process</p>
       <h2 class="h-section">From idea to launch</h2>
-      <p class="process-sub" aria-hidden="true">A picture in four chapters</p>
     </div>
 
     <ol class="process-track" data-process-track>
@@ -68,7 +78,6 @@ const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as con
           <li class="process-panel" data-step={i}>
             <p class="mono process-index">
               <span class="sr-only">Step </span>0{i + 1} <span aria-hidden="true">/ 0{process.length}</span>
-              <span class="process-chapter" aria-hidden="true"> · Chapter {NUMBERS[i]}</span>
             </p>
             <h3>{step.title}</h3>
             <p class="process-body">{step.body}</p>

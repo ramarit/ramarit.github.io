@@ -1,5 +1,6 @@
 import { gsap, ScrollTrigger, type Scene } from '../core'
 import type { BrowserStage } from '../gl/browser'
+import type { Curtain } from '../gl/curtain'
 
 // The cut-away's geometry, in Blender units (scripts/blender/process_hotel.py): the floors
 // image's width and height, the lobby's floor, a storey, and the car's width (the lift opening).
@@ -13,14 +14,15 @@ const CAR_MID = 1.65 // the car's middle, above its floor
 const HOLD = 0.6
 const MOVE = 0.95
 const PAPER: [number, number, number] = [0.973, 0.925, 0.851] // the car's wallpaper
-const DOOR_Y = 0.62 // the hotel's doors, down the establishing shot
+const DOOR_Y = 0.62 // the hotel's doors, down the establishing shot (a share of its height)
 const clamp = gsap.utils.clamp
 const ease = (t: number) => t * t * (3 - 2 * t)
 
 /**
- * Idea → Launch, as the opening of a film that scrolling plays, on one pinned screen:
- * a title card; the curtains part on Hotel Amarit and the camera pushes in through its doors
- * (the shot's layers move at their own speeds and lean with the pointer); inside, the building
+ * Idea → Launch, played by scrolling on one pinned screen. Velvet curtains (gl/curtain.ts) close
+ * over the hero as the section arrives, with the title on them; they part on a hotel with Ryan's
+ * name on it. A dolly zoom (the mountains swell behind the hotel, which holds its size), then the
+ * camera pushes in through the doors (the layers lean with the pointer); inside, the building
  * is cut open and a browser window rides the lift up four floors, one chapter each, worked up
  * from pencil to the real site (gl/browser.ts); at the top the camera pushes into the lift until
  * the window fills the screen, and it dissolves into the page. The 3D loads only when the section
@@ -41,7 +43,8 @@ export const process: Scene = (root, c) => {
   const bar = root.querySelector<HTMLElement>('[data-process-bar]')
   const count = root.querySelector<HTMLElement>('[data-process-count]')
   const progress = bar?.closest<HTMLElement>('.process-progress') ?? null
-  const curtains = gsap.utils.toArray<HTMLElement>('.process-curtain', root)
+  const curtains = root.querySelector<HTMLElement>('[data-curtains]')
+  const curtainCanvas = root.querySelector<HTMLCanvasElement>('[data-curtain-canvas]')
   const layers = gsap.utils.toArray<HTMLElement>('[data-layer]', root)
   const panels = gsap.utils.toArray<HTMLElement>('[data-step]', root)
   const labels = gsap.utils.toArray<HTMLElement>('[data-label]', root)
@@ -52,15 +55,16 @@ export const process: Scene = (root, c) => {
 
   const last = panels.length - 1
   // Everything the film shows, each 0…1 except phase (0…last, which floor the lift is at).
-  const v = { card: 1, curtain: 0, push: 0, inside: 0, draw: 0, phase: 0, grow: 0, fade: 0 }
+  const v = { card: 1, curtain: 0, dolly: 0, push: 0, inside: 0, draw: 0, phase: 0, grow: 0, fade: 0 }
 
   const tl = gsap.timeline({ defaults: { ease: 'none' } })
-  tl.to(v, { card: 0, duration: 0.4, ease: 'power1.in' }, 0.5)
-  tl.to(v, { curtain: 1, duration: 0.9, ease: 'power2.inOut' }, 0.7)
-  tl.to(v, { push: 1, duration: 1.3, ease: 'power2.in' }, 1.5)
-  tl.to(v, { inside: 1, duration: 0.35 }, 2.5)
-  tl.to(v, { draw: 1, duration: 0.7, ease: 'power1.inOut' }, 2.85)
-  let at = 2.85 + 0.7 + HOLD
+  tl.to(v, { card: 0, duration: 0.35, ease: 'power1.in' }, 0.35)
+  tl.to(v, { curtain: 1, duration: 0.9, ease: 'power2.inOut' }, 0.5)
+  tl.to(v, { dolly: 1, duration: 0.9, ease: 'power1.inOut' }, 1.3)
+  tl.to(v, { push: 1, duration: 1.2, ease: 'power2.in' }, 2.1)
+  tl.to(v, { inside: 1, duration: 0.35 }, 3.0)
+  tl.to(v, { draw: 1, duration: 0.7, ease: 'power1.inOut' }, 3.35)
+  let at = 3.35 + 0.7 + HOLD
   for (let i = 0; i < last; i++) {
     tl.to(v, { phase: i + 1, duration: MOVE, ease: 'power2.inOut' }, at)
     at += MOVE + HOLD
@@ -81,6 +85,7 @@ export const process: Scene = (root, c) => {
   })
 
   let browser: BrowserStage | null = null
+  let curtain: Curtain | null = null
   let dead = false
   let onScreen = false
 
@@ -90,6 +95,12 @@ export const process: Scene = (root, c) => {
     start: 'top 250%',
     once: true,
     onEnter: async () => {
+      if (curtainCanvas) {
+        const { createCurtain } = await import('../gl/curtain')
+        if (dead) return
+        curtain = createCurtain(curtainCanvas)
+        curtain?.setActive(onScreen)
+      }
       if (!canvas || !stage) return
       const { createBrowserStage } = await import('../gl/browser')
       const made = await createBrowserStage(
@@ -115,6 +126,7 @@ export const process: Scene = (root, c) => {
     onToggle: (self) => {
       onScreen = self.isActive
       browser?.setActive(onScreen)
+      curtain?.setActive(onScreen)
     },
   })
 
@@ -156,31 +168,32 @@ export const process: Scene = (root, c) => {
     pointer.y += (pointer.ty - pointer.y) * 0.06
     const p = v.phase
 
-    // Title card and curtains.
-    if (card) gsap.set(card, { opacity: v.card, y: -20 * (1 - v.card) })
-    // The right curtain is the left one mirrored. Both gather up as they open.
-    const gather = 1 - 0.3 * v.curtain
-    curtains.forEach((el, n) => {
-      const side = n === 0 ? -1 : 1
-      gsap.set(el, {
-        transformOrigin: '50% 0%',
-        // Open, a sliver of each still frames the shot like a proscenium, until the cut inside.
-        xPercent: side * 70 * v.curtain,
-        scaleX: n === 0 ? gather : -gather,
-        opacity: 1 - v.inside,
-      })
-    })
+    // The curtains: before the pin, they hang over the screen, not the section (which is still
+    // coming up from below), and close over the hero as it arrives. Then they part, leaving a
+    // sliver each side and the valance until the cut inside, when they're drawn right off.
+    const above = Math.max(0, pin.getBoundingClientRect().top)
+    const arrive = clamp(0, 1, 1 - above / Math.max(1, box.h))
+    if (curtains) gsap.set(curtains, { y: -above })
+    if (curtain) {
+      curtain.open = above > 0 ? 1.2 * (1 - ease(clamp(0, 1, arrive / 0.85))) : v.curtain + 0.2 * v.inside
+      curtain.drop = clamp(0, 1, arrive / 0.6) * (1 - v.inside)
+      curtain.haze = v.curtain * (1 - v.grow)
+    }
+    if (card) {
+      const shown = v.card * clamp(0, 1, (arrive - 0.55) / 0.35)
+      gsap.set(card, { opacity: shown, y: -20 * (1 - v.card), visibility: shown > 0.005 ? 'visible' : 'hidden' })
+    }
 
     // The establishing shot: layered, leaning with the pointer, pushing in to the doors.
     if (v.inside < 1) {
-      // The images are cover-fitted: where the doors land depends on the screen's shape.
-      const shotH = Math.max(box.h, (box.w * 9) / 16)
-      const originY = box.h / 2 + (DOOR_Y - 0.5) * shotH
+      // The dolly zoom: the camera moves in as it zooms out, so the hotel holds its size while
+      // everything behind it swells, the further back the more. Then the push in to the doors.
       layers.forEach((el) => {
         const depth = Number(el.dataset.layer ?? 1)
+        const dolly = 1 + 0.55 * (1 - depth) * ease(v.dolly)
         gsap.set(el, {
-          transformOrigin: `50% ${originY}px`,
-          scale: Math.pow(9, v.push * depth) * (1 + 0.04 * depth),
+          transformOrigin: `50% ${DOOR_Y * 100}%`,
+          scale: dolly * Math.pow(9, v.push * depth) * (1 + 0.04 * depth),
           x: -pointer.x * 22 * depth,
           y: -pointer.y * 10 * depth + 30 * depth * (1 - v.curtain),
         })
@@ -271,9 +284,11 @@ export const process: Scene = (root, c) => {
     visibility.kill()
     browser?.destroy()
     browser = null
+    curtain?.destroy()
+    curtain = null
     stage?.classList.remove('is-3d')
-    const touched = [card, track, fade, progress, exterior, interior, floors, stage, car, frameImg]
-    gsap.set([...panels, ...labels, ...curtains, ...layers, ...touched.filter((el): el is HTMLElement => !!el)], {
+    const touched = [card, track, fade, progress, exterior, interior, floors, stage, car, frameImg, curtains]
+    gsap.set([...panels, ...labels, ...layers, ...touched.filter((el): el is HTMLElement => !!el)], {
       clearProps: 'all',
     })
   }

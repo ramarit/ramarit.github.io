@@ -438,9 +438,6 @@ main {
 .process-labels,
 .process-curtains,
 .process-progress,
-.process-presents,
-.process-sub,
-.process-chapter,
 .process-fade {
   display: none;
 }
@@ -453,7 +450,32 @@ main {
   height: 100%;
 }
 .process-layer {
+  container-type: inline-size;
+}
+.process-layer img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+/* Ryan's name on the hotel's parapet, set in the hero's type: raised gilt letters. */
+.process-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 27.1%;
+  translate: 0 -50%;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 2.15cqw;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: #d9ab4f;
+  text-shadow:
+    0 -1px 0 rgb(255 240 200 / 0.7),
+    0 1px 0 #8a6326,
+    0 0.15em 0.25em rgb(60 30 30 / 0.35);
 }
 .process-haze {
   background: linear-gradient(to bottom, transparent 35%, rgb(253 236 226 / 0.55) 62%, transparent 80%);
@@ -499,12 +521,13 @@ main {
    the browser window), the 3D window, the car's brass frame, the hotel outside, the curtains,
    and the title card. The film is its own world: the same colours in light and dark. */
 .js-motion .process {
+  position: relative;
+  z-index: 2; /* above the hero, which the curtains close over */
   padding-block: 0;
 }
 .js-motion .process-pin {
   --gold: #d6a74a;
   --film: #140e10;
-  --futura: Futura, 'Century Gothic', 'Avenir Next', var(--display);
   /* The lift car: its width, and how far down the screen its middle sits. */
   --lw: min(56vw, 48svh * 4.06 / 3.3, 62rem);
   --lh: calc(var(--lw) * 3.3 / 4.06);
@@ -513,7 +536,9 @@ main {
   position: relative;
   height: 100vh;
   height: 100svh;
-  overflow: hidden;
+  /* Clipped at the sides and bottom, not the top: the curtains close over the hero above. */
+  overflow: visible;
+  clip-path: inset(-100lvh 0 0 0);
   padding: 0;
   background: var(--film);
   color: #2b2321;
@@ -530,24 +555,50 @@ main {
   background: linear-gradient(#f7c6c2, #fdeedd 70%);
   will-change: opacity;
 }
+/* Each layer is a 16:9 shot covering the screen, so the name stays put on the hotel. */
 .js-motion .process-layer {
+  --cw: max(100vw, 100svh * 16 / 9);
+  --ch: max(100svh, 100vw * 9 / 16);
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: var(--cw);
+  height: var(--ch);
+  margin: calc(var(--ch) / -2) 0 0 calc(var(--cw) / -2);
   will-change: transform;
 }
 .js-motion .process-interior {
   display: block;
   position: absolute;
   inset: 0;
+  overflow: hidden;
   background: #3a2c33;
 }
-.js-motion .process-floors {
+.js-motion .process-building {
   --fw: calc(var(--lw) * 14.4 / 4.06);
   position: absolute;
   left: calc(50% - var(--fw) / 2);
   top: 0;
   width: var(--fw);
-  max-width: none;
-  height: auto;
   will-change: transform;
+}
+.js-motion .process-floors {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Each floor's sign, lettered on its plate in the site's type. */
+.js-motion .process-sign {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: calc(var(--lw) * 0.17 / 4.06);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e2b660;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.5);
 }
 .js-motion .process-car,
 .js-motion .process-stage {
@@ -612,28 +663,22 @@ main {
 .js-motion .process-curtains {
   display: block;
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
   z-index: 5;
   pointer-events: none;
-}
-.js-motion .process-curtain {
-  position: absolute;
-  top: -2%;
-  width: 52%;
-  height: 104%;
-  object-fit: cover;
   will-change: transform;
 }
-.js-motion .process-curtain.is-left {
-  left: 0;
-  transform-origin: left top;
-}
-.js-motion .process-curtain.is-right {
-  right: 0;
-  transform: scaleX(-1); /* mirrored; scenes/process.ts takes over */
+.js-motion .process-curtains canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* The title card, in the dark before the curtains part. */
+/* The title, on the closed curtains. */
 .js-motion .process-head {
   position: absolute;
   inset: 0;
@@ -643,34 +688,19 @@ main {
   justify-items: center;
   gap: 0.9rem;
   text-align: center;
-  color: var(--gold);
+  color: #fbf1e4;
+  text-shadow: 0 0.1em 0.6em rgb(40 0 8 / 0.55);
   pointer-events: none;
 }
 .js-motion .process-head > * {
   margin: 0;
 }
-.js-motion .process-presents,
-.js-motion .process-sub {
-  display: block;
-  font-family: var(--futura);
-  font-size: clamp(0.7rem, 1.6svh, 0.9rem);
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: #e9a2b4;
-}
 .js-motion .process-head .eyebrow {
   justify-content: center;
-  color: #e9a2b4;
+  color: #f3c9d1;
 }
 .js-motion .process-head .h-section {
-  font-family: var(--futura);
-  font-weight: 500;
-  font-size: clamp(2rem, min(7vw, 10svh), 6rem);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1;
-  padding: 0.5em 0.8em;
-  border-block: 2px solid var(--gold);
+  font-size: clamp(2.5rem, min(8vw, 12svh), 7rem);
 }
 
 /* The cut-away's labels: typed slips pinned to the layers (positioned by scenes/process.ts). */
@@ -734,23 +764,14 @@ main {
   will-change: transform, opacity;
 }
 .js-motion .process-index {
-  display: inline;
-  font-family: var(--futura);
   font-size: 0.7rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: #9e2b3a;
-}
-.js-motion .process-chapter {
-  display: inline;
+  margin: 0;
 }
 .js-motion .process-panel h3 {
-  font-family: var(--futura);
-  font-weight: 500;
-  font-size: clamp(1.1rem, 2.6svh, 1.5rem);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  margin: 0.3rem 0 0.35rem;
+  font-size: clamp(1.2rem, 2.8svh, 1.6rem);
+  margin: 0.2rem 0 0.35rem;
 }
 .js-motion .process-body {
   max-width: none;
