@@ -1,95 +1,164 @@
-import { gsap, type Scene } from '../core'
+import { gsap, ScrollTrigger, type Scene } from '../core'
 import { getField } from '../gl/field'
+import type { CardStage } from '../gl/card'
+
+// Scroll budget, in screen heights: each step holds for HOLD, each change takes MOVE.
+const HOLD = 0.55
+const MOVE = 0.85
 
 /**
- * Idea → Launch: one scrubbed, pinned timeline in four equal segments, one per step.
- * A stroke draws (Sketch) and morphs into a frame that stays for the rest of the section,
- * a shared stage. Inside it, one thing at a time: the wireframe draws in (Structure),
- * gives way to code typing in (Code), which gives way to the finished card (Ship).
+ * Idea → Launch, one pinned screen. Scrolling holds on each step (the copy stays put in the left
+ * column), then moves to the next: the copy swaps (old lifts away, new rises in), the big
+ * numbers slide sideways behind, and the Blender-built card (gl/card.ts) is sketched in the left
+ * column, travels to the stage, and turns from pencil test to clean-up to code to final render.
+ * The paint field grids up for Structure. The 3D loads only when the section is near and only
+ * renders while it's on screen.
  */
 export const process: Scene = (root, c) => {
   const pin = root.querySelector<HTMLElement>('[data-process-pin]')
-  const stroke = root.querySelector<SVGPathElement>('[data-pc-stroke]')
-  const frame = root.querySelector<SVGPathElement>('[data-pc-frame]')
-  const wire = root.querySelector<SVGGElement>('[data-pc-wire]')
-  const wires = gsap.utils.toArray<SVGPathElement>('[data-pc-wire] path', root)
-  const code = root.querySelector<HTMLElement>('[data-pc-code]')
-  const lines = gsap.utils.toArray<HTMLElement>('[data-line]', root)
-  const card = root.querySelector<HTMLElement>('[data-pc-card]')
-  const steps = gsap.utils.toArray<HTMLElement>('.process-steps li', root)
-  if (!pin || !stroke || !frame || !wire || !code || !card) return
+  const stage = root.querySelector<HTMLElement>('[data-process-stage]')
+  const canvas = root.querySelector<HTMLCanvasElement>('[data-process-canvas]')
+  const spotSketch = root.querySelector<HTMLElement>('[data-spot="sketch"]')
+  const spotStage = root.querySelector<HTMLElement>('[data-spot="stage"]')
+  const bar = root.querySelector<HTMLElement>('[data-process-bar]')
+  const count = root.querySelector<HTMLElement>('[data-process-count]')
+  const panels = gsap.utils.toArray<HTMLElement>('[data-step]', root)
+  const nums = gsap.utils.toArray<HTMLElement>('[data-process-num]', root)
+  if (!pin || !panels.length) return
 
-  // Reduced motion and no-JS get the finished card; CSS hides the drawing and code.
+  // Reduced motion and no-JS get the static list beside the Blender still (CSS).
   if (c.reduce) return
 
-  gsap.set(stroke, { drawSVG: '0%' })
-  gsap.set(wires, { drawSVG: '0%' })
-  gsap.set(code, { autoAlpha: 0, y: 24 })
-  gsap.set(lines, { clipPath: 'inset(0% 100% 0% 0%)' })
-  gsap.set(card, { autoAlpha: 0, scale: 0.92, y: 40 })
+  const last = panels.length - 1
+  const view = { phase: 0, draw: 0 }
+  let vel = 0
 
-  const shader = { structure: getField()?.state.structure ?? 0 }
-  const syncShader = () => {
-    const live = getField()
-    if (live) live.state.structure = shader.structure
-  }
-
+  // Holds and moves, laid out on one timeline: hold, move, hold, move, … hold.
+  const units = HOLD * (last + 1) + MOVE * last
   const tl = gsap.timeline({
     defaults: { ease: 'none' },
     scrollTrigger: {
       trigger: pin,
       start: 'top top',
-      end: () => (c.desktop ? '+=250%' : '+=110%'), // shorter on phones
-      scrub: 1,
+      end: () => `+=${units * window.innerHeight}`,
+      scrub: 0.9,
       pin: true,
       anticipatePin: 1,
       invalidateOnRefresh: true,
-      onUpdate: (self) => {
-        const step = Math.min(3, Math.floor(self.progress * 4))
-        steps.forEach((li, i) => li.classList.toggle('is-active', i === step))
-        root.classList.toggle('is-framed', self.progress > 0.26)
-        syncShader()
-      },
+      onUpdate: (self) => (vel = self.getVelocity()),
     },
   })
+  for (let i = 0; i < last; i++) {
+    tl.to(view, { phase: i + 1, duration: MOVE, ease: 'power1.inOut' }, HOLD * (i + 1) + MOVE * i)
+  }
+  tl.to({}, { duration: HOLD }, units - HOLD) // the last hold
 
-  // Each segment is 1 unit long so the active step (progress × 4) matches what's on stage.
-  // 1 — Sketch: draw the stroke.
-  // Starts at 0 so landing on the section (e.g. from the hero's scroll cue) never shows an empty stage.
-  tl.fromTo(stroke, { drawSVG: '0% 6%' }, { drawSVG: '100%', duration: 0.9 }, 0)
+  let card: CardStage | null = null
+  let dead = false
+  let onScreen = false
 
-  // 2 — Structure: the stroke morphs into the frame (it stays from here on), the wireframe
-  // draws in inside it, and the shader grids up.
-  // Colour is not tweened here: GSAP would bake var(--ink-soft) into a fixed rgb() and the stroke
-  // would ignore later theme toggles. CSS switches it via .is-framed (set in onUpdate) instead.
-  tl.to(stroke, { morphSVG: frame, strokeWidth: 2, duration: 0.6, ease: 'power2.inOut' }, 1)
-  tl.to(wires, { drawSVG: '100%', duration: 0.45, stagger: 0.07 }, 1.35)
-  tl.to(shader, { structure: 1, duration: 0.8, ease: 'power2.inOut' }, 1.1)
-
-  // 3 — Code: the wireframe inside the frame lifts away; the panel rises in and each line "types" with a stepped clip.
-  tl.to(wire, { autoAlpha: 0, y: -24, duration: 0.3, ease: 'power1.in' }, 2)
-  tl.to(code, { autoAlpha: 1, y: 0, duration: 0.3, ease: 'power2.out' }, 2.15)
-  const typeStart = 2.35
-  const perLine = 0.55 / Math.max(1, lines.length)
-  lines.forEach((line, i) => {
-    const length = (line.textContent || '').length
-    tl.to(
-      line,
-      { clipPath: 'inset(0% 0% 0% 0%)', duration: perLine * 1.6, ease: `steps(${Math.max(1, length)})` },
-      typeStart + i * perLine,
-    )
+  // Created after the pinned timeline so their positions include the pin's scroll distance.
+  const load = ScrollTrigger.create({
+    trigger: root,
+    start: 'top 250%',
+    once: true,
+    onEnter: async () => {
+      if (!canvas || !stage || !spotStage) return
+      const { createCardStage } = await import('../gl/card')
+      const made = await createCardStage(
+        canvas,
+        { model: '/3d/process-card.glb', matcap: '/3d/process-matcap.png' },
+        { sketch: spotSketch, stage: spotStage },
+      )
+      if (dead) {
+        made?.destroy()
+        return
+      }
+      if (!made) return // no WebGL: the still stays
+      card = made
+      stage.classList.add('is-3d')
+      card.setActive(onScreen)
+    },
+  })
+  const visibility = ScrollTrigger.create({
+    trigger: root,
+    start: 'top bottom',
+    end: 'bottom top',
+    onToggle: (self) => {
+      onScreen = self.isActive
+      card?.setActive(onScreen)
+    },
+  })
+  // The pencil sketch draws on while the section scrolls up into place.
+  const arrive = ScrollTrigger.create({
+    trigger: root,
+    start: 'top 80%',
+    end: 'top top',
+    scrub: true,
+    onUpdate: (self) => (view.draw = self.progress),
   })
 
-  // 4 — Ship: the code lifts away, the card lands, the shader settles.
-  tl.to(code, { autoAlpha: 0, y: -24, duration: 0.3, ease: 'power1.in' }, 3)
-  tl.to(card, { autoAlpha: 1, scale: 1, y: 0, duration: 0.55, ease: 'back.out(1.6)' }, 3.15)
-  tl.to(shader, { structure: 0, duration: 0.8, ease: 'power2.inOut' }, 3.1)
-  // Hold the finished card for the last stretch of the pin.
-  tl.to({}, { duration: 0.15 }, 3.85)
+  const onPointer = (event: PointerEvent) => {
+    if (!card) return
+    card.pointer.x = (event.clientX / window.innerWidth) * 2 - 1
+    card.pointer.y = (event.clientY / window.innerHeight) * 2 - 1
+  }
+  window.addEventListener('pointermove', onPointer, { passive: true })
+
+  let shown = -1
+  const tick = () => {
+    const p = view.phase
+    if (card) {
+      card.phase = p
+      card.draw = view.draw
+      card.vel = gsap.utils.clamp(-1, 1, vel / 3000)
+    }
+    vel *= 0.9
+
+    // Copy: the old step lifts away, the new one rises in; on a hold, only one is showing.
+    panels.forEach((panel, i) => {
+      const o = p - i
+      const shownAmount = gsap.utils.clamp(0, 1, 1 - Math.abs(o) * 1.8)
+      gsap.set(panel, {
+        opacity: shownAmount,
+        y: o * -48,
+        visibility: shownAmount > 0.01 ? 'visible' : 'hidden',
+      })
+    })
+    // Numbers: side-scroll behind the stage, faster than anything else.
+    nums.forEach((num, i) => {
+      const o = i - p
+      gsap.set(num, { x: `${o * 55}vw`, opacity: gsap.utils.clamp(0, 1, 1 - Math.abs(o) * 0.9) })
+    })
+
+    const step = Math.round(p)
+    if (step !== shown) {
+      shown = step
+      panels.forEach((panel, i) => panel.toggleAttribute('aria-current', i === step))
+      if (count) count.textContent = `0${step + 1}`
+    }
+    if (bar) gsap.set(bar, { scaleX: p / last })
+
+    // The paint grids up around Structure, then lets go.
+    if (onScreen) {
+      const field = getField()
+      if (field) field.state.structure = Math.max(0, 1 - Math.abs(p - 1) * 1.4)
+    }
+  }
+  gsap.ticker.add(tick)
 
   return () => {
-    root.classList.remove('is-framed')
-    const live = getField()
-    if (live) live.state.structure = 0
+    dead = true
+    gsap.ticker.remove(tick)
+    window.removeEventListener('pointermove', onPointer)
+    load.kill()
+    visibility.kill()
+    arrive.kill()
+    card?.destroy()
+    card = null
+    stage?.classList.remove('is-3d')
+    gsap.set([...panels, ...nums], { clearProps: 'all' })
+    const field = getField()
+    if (field) field.state.structure = 0
   }
 }

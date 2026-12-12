@@ -1,60 +1,51 @@
 ---
+import { Image } from 'astro:assets'
 import { process } from '../content/site'
+import cardStill from '../assets/process/card.webp'
 ---
 
-<section id="process" class="wrap process" data-section="process" data-gl="process">
+<!-- Idea → Launch. With motion: one pinned screen. The step text stays in the left column and
+     swaps at each step; a 3D card (modelled in Blender: scripts/blender/process_card.py) is
+     sketched in that column, then travels to the stage on the right as it becomes wireframe,
+     code and finally a rendered card (scenes/process.ts, gl/card.ts). The two "spots" are
+     invisible boxes that place the card at each size. Without motion or WebGL: the steps as a
+     list beside a still of the finished card. -->
+<section id="process" class="process" data-section="process" data-gl="process">
   <div class="process-pin" data-process-pin>
-    <div>
+    <div class="wrap process-head">
       <p class="eyebrow">Process</p>
-      <h2 class="h-section" data-split>From idea<br />to launch</h2>
-      <ol class="process-steps">
-        {
-          process.map((step, i) => (
-            <li data-step={i} class={i === 0 ? 'is-active' : undefined}>
-              <span class="mono" style="color: var(--accent)">0{i + 1}</span>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
-            </li>
-          ))
-        }
-      </ol>
+      <h2 class="h-section" data-split>From idea <br class="process-br" />to launch</h2>
     </div>
 
-    <div class="process-stage" aria-hidden="true">
-      <svg viewBox="0 0 600 420" data-pc-svg>
-        <path
-          class="pc-stroke"
-          data-pc-stroke
-          d="M70,310 C110,170 190,90 280,150 C350,196 360,300 440,280 C500,265 520,170 540,110"
-        ></path>
-        <path
-          data-pc-frame
-          style="display:none"
-          d="M90,50 L510,50 C526,50 540,64 540,80 L540,340 C540,356 526,370 510,370 L90,370 C74,370 60,356 60,340 L60,80 C60,64 74,50 90,50 Z"
-        ></path>
-        <g class="pc-wire" data-pc-wire>
-          <path d="M90,80 L300,80 L300,215 L90,215 Z"></path>
-          <path d="M90,245 L270,245"></path>
-          <path d="M90,270 L230,270"></path>
-          <path d="M90,295 L200,295"></path>
-          <path d="M90,330 L170,330 L170,350 L90,350 Z"></path>
-        </g>
-      </svg>
-      <pre class="pc-code" data-pc-code><code><span data-line><span class="c">---</span></span>
-<span data-line><span class="k">const</span> &#123; project &#125; = Astro.props</span>
-<span data-line><span class="c">---</span></span>
-<span data-line>&lt;article class="card"&gt;</span>
-<span data-line>  &lt;Cover hue=&#123;project.hue&#125; /&gt;</span>
-<span data-line>  &lt;h4&gt;&#123;project.title&#125;&lt;/h4&gt;</span>
-<span data-line>  &lt;Button&gt;View case study&lt;/Button&gt;</span>
-<span data-line>&lt;/article&gt;</span>
-<span data-line><span class="c">&lt;!-- tokens · a11y · tested --&gt;</span></span></code></pre>
-      <div class="pc-card" data-pc-card>
-        <div class="pc-thumb"></div>
-        <h4>Idea → Launch</h4>
-        <p>A plan, a system, a component, a page.</p>
-        <span class="pc-btn">Shipped</span>
-      </div>
+    <div class="process-stage" data-process-stage aria-hidden="true">
+      <canvas data-process-canvas></canvas>
+      <Image class="process-still" src={cardStill} alt="" widths={[400, 700, 1000]} sizes="(min-width: 1000px) 40vw, 80vw" loading="lazy" decoding="async" />
+    </div>
+    <div class="process-spot process-spot-sketch" data-spot="sketch" aria-hidden="true"></div>
+    <div class="process-spot process-spot-stage" data-spot="stage" aria-hidden="true"></div>
+
+    <div class="process-nums" aria-hidden="true">
+      {process.map((_, i) => <span data-process-num>0{i + 1}</span>)}
+    </div>
+
+    <ol class="process-track" data-process-track>
+      {
+        process.map((step, i) => (
+          <li class="process-panel" data-step={i}>
+            <p class="mono process-index">
+              <span class="sr-only">Step </span>0{i + 1} <span aria-hidden="true">/ 0{process.length}</span>
+            </p>
+            <h3>{step.title}</h3>
+            <p class="process-body">{step.body}</p>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="process-progress" aria-hidden="true">
+      <span class="mono" data-process-count>01</span>
+      <i><b data-process-bar></b></i>
+      <span class="mono">0{process.length}</span>
     </div>
   </div>
 </section>
