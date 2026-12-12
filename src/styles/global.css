@@ -435,6 +435,7 @@ main {
 .process-code,
 .process-structure,
 .process-sketch,
+.process-next,
 .process-sweep {
   display: none;
 }
@@ -585,11 +586,13 @@ main {
 
 /* The layout and the sketch: SVG over the whole build, drawn in its pixels. */
 .js-motion .process-structure,
-.js-motion .process-sketch {
+.js-motion .process-sketch,
+.js-motion .process-next {
   display: block;
 }
 .process-structure svg,
-.process-sketch svg {
+.process-sketch svg,
+.process-next svg {
   position: absolute;
   inset: 0;
   width: 100%;

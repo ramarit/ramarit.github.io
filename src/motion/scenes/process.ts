@@ -6,9 +6,18 @@ const HOLD = 0.7
 const MOVE = 1.1
 // The field's colour for each stage: pencil blue, a drafting green, a code violet, then home to
 // the brand's own (null).
-const HUES: (number | null)[] = [222, 160, 280, null]
+const HUES: (number | null)[] = [222, 160, 280, null, null]
+// The handoff: after Ship, one more sweep leaves a sketch of the Work section behind, laid out
+// where Work will be; it holds briefly, then the pin lets go and the real Work rises into place.
+const END_HOLD = 0.35
 // What each stage is, for the caption that stays up through all of them.
-const NOTES = ["Drawn before it's built", 'Measured: grid, type and spacing', 'Written: its own markup', "Shipped: what you're reading"]
+const NOTES = [
+  "Drawn before it's built",
+  'Measured: grid, type and spacing',
+  'Written: its own markup',
+  "Shipped: what you're reading",
+  'Next, the work it shipped',
+]
 // The sketch "boils" like hand-drawn animation: three takes of every line, swapped a few times a
 // second while it's on screen.
 const TAKES = 3
@@ -24,7 +33,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 type Box = { x: number; y: number; w: number; h: number }
 type Pt = [number, number]
 /** A part of a stage that animates in once the build line has passed it. */
-type Piece = { node: HTMLElement | SVGElement; x: number; k: number; tween: gsap.core.Tween; on: boolean; pushed: number }
+type Piece = { node: HTMLElement | SVGElement; x: number; fx?: number; k: number; tween: gsap.core.Tween; on: boolean; pushed: number }
 
 /** A small seeded random, so every take of the sketch is stable between redraws. */
 function rng(seed: number) {
@@ -156,6 +165,7 @@ export const process: Scene = (root, c) => {
   const sweepLabel = root.querySelector<HTMLElement>('[data-sweep-label]')
   const hudStep = root.querySelector<HTMLElement>('[data-hud-step]')
   const hudNote = root.querySelector<HTMLElement>('[data-hud-note]')
+  const hud = root.querySelector<HTMLElement>('.process-hud')
   const lens = root.querySelector<HTMLElement>('[data-lens]')
   const lensLabel = root.querySelector<HTMLElement>('[data-lens-label]')
   const layers = gsap.utils.toArray<HTMLElement>('[data-layer]', root)
@@ -166,16 +176,19 @@ export const process: Scene = (root, c) => {
   if (c.reduce) return
 
   const last = panels.length - 1
-  const titles = panels.map((p) => p.querySelector('h3')?.textContent?.trim() ?? '')
+  // The stages: the four steps, then the handoff to Work.
+  const end = layers.length - 1
+  const titles = [...panels.map((p) => p.querySelector('h3')?.textContent?.trim() ?? ''), 'Work']
+  const nextSvg = root.querySelector<SVGSVGElement>('[data-next]')
   const view = { phase: 0, draw: 0 }
   const title = real.querySelector<HTMLElement>('.process-title')
   const split = title ? new SplitText(title, { type: 'words' }) : null
 
   // ── Pieces: what animates in behind the line ──
   let pieces: Piece[] = []
-  const enter = (node: HTMLElement | SVGElement, k: number, from: gsap.TweenVars, to: gsap.TweenVars) => {
+  const enter = (node: HTMLElement | SVGElement, k: number, from: gsap.TweenVars, to: gsap.TweenVars, fx?: number) => {
     const tween = gsap.fromTo(node, from, { ...to, paused: true })
-    pieces.push({ node, x: 0, k, tween, on: false, pushed: 0 })
+    pieces.push({ node, x: fx ?? 0, fx, k, tween, on: false, pushed: 0 })
   }
   // The real section: words and copy rise out of a blur.
   const rise = (node: HTMLElement, delay = 0) =>
@@ -193,6 +206,7 @@ export const process: Scene = (root, c) => {
   // ── Drawing the sketch and the layout from the real section ──
   let strokes: (SVGPathElement | SVGTextElement)[][] = [] // per take, in drawing order
   let takes: SVGGElement[] = []
+  let nextTakes: SVGGElement[] = []
   let width = 0
   let height = 0
   let lastDraw = -1
@@ -203,7 +217,7 @@ export const process: Scene = (root, c) => {
     width = origin.width
     height = origin.height
     if (!width || !height || !title) return
-    for (const svg of [sketch, structure]) {
+    for (const svg of nextSvg ? [sketch, structure, nextSvg] : [sketch, structure]) {
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
       svg.replaceChildren()
     }
@@ -434,10 +448,90 @@ export const process: Scene = (root, c) => {
       tags.append(panel)
     }
 
+    // ── The handoff: the Work section, sketched where it'll be once it's pinned in place ──
+    nextTakes = []
+    const work = document.querySelector<HTMLElement>('.work')
+    const workPin = work?.querySelector<HTMLElement>('.work-pin') ?? work
+    if (nextSvg && workPin) {
+      // Pinned (wide screens), Work sits exactly where its pin holds it; otherwise its heading is
+      // set where this section's heading sits.
+      const head = work?.querySelector('.work-head')
+      const top = wide || !head ? workPin.getBoundingClientRect().top : head.getBoundingClientRect().top - parseFloat(style.paddingTop)
+      // The Work section's boxes, moved up to where they'll sit on screen.
+      const at = (node: Element): Box => {
+        const rc = node.getBoundingClientRect()
+        return { x: rc.left - origin.left, y: rc.top - top, w: rc.width, h: rc.height }
+      }
+      const linesAt = (node: Element) =>
+        textLines(node, origin).map((l) => ({ text: l.text, box: { ...l.box, y: l.box.y + origin.top - top } }))
+      for (let t = 0; t < TAKES; t++) {
+        const r = rng(901 + t * 37)
+        const g = svgEl('g', { class: 'process-take', filter: 'url(#process-graphite)' })
+        let order = 0
+        const add = (node: SVGPathElement | SVGTextElement, x: number) => {
+          g.append(node)
+          const delay = Math.min(0.5, order++ * 0.012)
+          if (node instanceof SVGTextElement) {
+            enter(node, end, { clipPath: 'inset(-20% 100% -20% -2%)' }, { clipPath: 'inset(-20% 0% -20% -2%)', duration: 0.6, delay, ease: 'power2.out' }, x)
+          } else enter(node, end, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.6, delay, ease: 'power2.out' }, x)
+        }
+        const path = (d: string, cls: string, x: number) => add(svgEl('path', { d, pathLength: 1, class: cls }), x)
+        const hand = (text: string, x: number, y: number, size: number, cls: string, fit = 0, tilt = 0) => {
+          const node = svgEl('text', { x, y, class: cls, 'font-size': size.toFixed(1) })
+          node.textContent = text
+          node.setAttribute('transform', `rotate(${(tilt + (r() - 0.5) * 0.6).toFixed(2)} ${x} ${y})`)
+          add(node, x)
+          if (fit && node.getComputedTextLength() > fit) {
+            node.setAttribute('textLength', fit.toFixed(1))
+            node.setAttribute('lengthAdjust', 'spacingAndGlyphs')
+          }
+        }
+        const eyebrowW = work?.querySelector('.work-head .eyebrow')
+        for (const l of eyebrowW ? linesAt(eyebrowW) : []) hand(l.text, l.box.x, l.box.y + l.box.h * 0.85, l.box.h * 1.3, 'hand hand-soft')
+        const h2 = work?.querySelector('.work-head .h-section')
+        if (h2) {
+          // Its own box, not its words': they start lowered, for Work's own entrance.
+          const l = at(h2)
+          const range = document.createRange()
+          range.selectNodeContents(h2)
+          const w = Math.min(l.w, range.getBoundingClientRect().width || l.w)
+          hand(h2.textContent?.trim() ?? '', l.x, l.y + l.h * 0.82, l.h * 1.02, 'hand', w * 1.1, -0.6)
+          path(pencilLine([l.x, l.y + l.h], [l.x + w, l.y + l.h + 2], r, 1.2), 'ink', l.x)
+        }
+        const lede = work?.querySelector('.work-head .lede')
+        for (const l of lede ? linesAt(lede) : []) path(pencilScribble(l.box, r), 'ink ink-soft', l.box.x)
+        work?.querySelectorAll('[data-work-card]').forEach((card) => {
+          const cb = at(card)
+          if (cb.x > width || cb.y > height) return
+          for (const d of pencilBox({ x: cb.x - 3, y: cb.y - 3, w: cb.w + 6, h: cb.h + 8 }, r)) path(d, 'ink', cb.x)
+          const cover = card.querySelector('.work-cover')
+          if (cover) {
+            // An image goes here: the wireframer's crossed box.
+            const b = at(cover)
+            for (const d of pencilBox(b, r)) path(d, 'ink', b.x)
+            path(pencilLine([b.x, b.y], [b.x + b.w, b.y + b.h], r, 1), 'guide', b.x)
+            path(pencilLine([b.x + b.w, b.y], [b.x, b.y + b.h], r, 1), 'guide', b.x)
+          }
+          const name = card.querySelector('.work-title')
+          for (const l of name ? linesAt(name) : []) hand(l.text, l.box.x, l.box.y + l.box.h * 0.8, l.box.h * 1.1, 'hand', l.box.w * 1.2)
+          card.querySelectorAll('.work-meta, .work-summary').forEach((n) => {
+            for (const l of linesAt(n)) path(pencilScribble(l.box, r), 'ink ink-soft', l.box.x)
+          })
+        })
+        const hb = h2 ? at(h2) : null
+        if (hb && wide) {
+          const fs = Math.min(30, Math.max(20, width * 0.017))
+          hand('the real thing, next ↓', right - fs * 11, hb.y + hb.h * 0.6, fs, 'note', 0, -3)
+        }
+        nextTakes.push(g)
+        nextSvg.append(g)
+      }
+    }
+
     // Where every piece starts, for the line to know when it's passed it.
     for (const p of pieces) {
       const rc = p.node.getBoundingClientRect()
-      p.x = p.k === 1 && p.node instanceof SVGRectElement && p.node.parentElement?.classList.contains('process-grid')
+      p.x = p.fx != null ? p.fx : p.k === 1 && p.node instanceof SVGRectElement && p.node.parentElement?.classList.contains('process-grid')
         ? Number(p.node.getAttribute('x'))
         : rc.left - origin.left
       p.on = false
@@ -446,7 +540,9 @@ export const process: Scene = (root, c) => {
   }
 
   // ── The scroll: hold, sweep, hold, sweep, … hold ──
-  const units = HOLD * (last + 1) + MOVE * last
+  const holds = layers.map((_, k) => (k === end ? END_HOLD : HOLD))
+  const holdAt = (k: number) => holds.slice(0, k).reduce((a, b) => a + b, 0) + MOVE * k
+  const units = holdAt(end) + holds[end]
   const tl = gsap.timeline({
     defaults: { ease: 'none' },
     scrollTrigger: {
@@ -459,10 +555,10 @@ export const process: Scene = (root, c) => {
       invalidateOnRefresh: true,
     },
   })
-  for (let i = 0; i < last; i++) {
-    tl.to(view, { phase: i + 1, duration: MOVE, ease: 'power1.inOut' }, HOLD * (i + 1) + MOVE * i)
+  for (let i = 0; i < end; i++) {
+    tl.to(view, { phase: i + 1, duration: MOVE, ease: 'power1.inOut' }, holdAt(i) + holds[i])
   }
-  tl.to({}, { duration: HOLD }, units - HOLD)
+  tl.to({}, { duration: holds[end] }, units - holds[end])
 
   // Created after the pinned timeline so their positions include the pin's scroll distance.
   // The sketch draws itself while the section scrolls up into place.
@@ -489,10 +585,8 @@ export const process: Scene = (root, c) => {
     const st = tl.scrollTrigger
     if (!st) return null
     const k = Math.round(phase)
-    const t =
-      Math.abs(phase - k) < 1e-4
-        ? HOLD * (k + 0.5) + MOVE * k
-        : HOLD * (Math.floor(phase) + 1) + MOVE * Math.floor(phase) + MOVE * unease(phase - Math.floor(phase))
+    const i = Math.floor(phase)
+    const t = Math.abs(phase - k) < 1e-4 ? holdAt(k) + holds[k] / 2 : holdAt(i) + holds[i] + MOVE * unease(phase - i)
     return st.start + (t / units) * (st.end - st.start)
   }
   const scrollTo = (phase: number) => {
@@ -534,7 +628,7 @@ export const process: Scene = (root, c) => {
       const k = Math.round(p)
       if (Math.abs(p - k) < 0.02) {
         // On a hold: forward if pulled right, back if pulled left.
-        if (dx > 0 && k < last) Object.assign(drag, { i: k, s0: 0 })
+        if (dx > 0 && k < end) Object.assign(drag, { i: k, s0: 0 })
         else if (dx < 0 && k > 0) Object.assign(drag, { i: k - 1, s0: 1 })
         else return
       } else Object.assign(drag, { i: Math.floor(p), s0: p - Math.floor(p) })
@@ -569,11 +663,11 @@ export const process: Scene = (root, c) => {
   const onKnob = () => {
     if (performance.now() - dragEnded < 350) return // the click that ends a drag
     const k = Math.round(manual ?? view.phase)
-    settle(k < last ? k + 1 : k - 1)
+    settle(k < end ? k + 1 : k - 1)
   }
   const onKnobKey = (event: KeyboardEvent) => {
     const k = Math.round(manual ?? view.phase)
-    if (event.key === 'ArrowRight' && k < last) settle(k + 1)
+    if (event.key === 'ArrowRight' && k < end) settle(k + 1)
     else if (event.key === 'ArrowLeft' && k > 0) settle(k - 1)
     else return
     event.preventDefault()
@@ -656,7 +750,7 @@ export const process: Scene = (root, c) => {
     layers.forEach((layer) => {
       const k = Number(layer.dataset.layer)
       const from = k === 0 ? 1 : clamp01(p - k + 1)
-      const to = k === last ? 0 : clamp01(p - k)
+      const to = k === end ? 0 : clamp01(p - k)
       reveal[k] = from
       cover[k] = to
       layer.style.visibility = from - to > 0.0005 ? 'visible' : 'hidden'
@@ -667,7 +761,7 @@ export const process: Scene = (root, c) => {
     const k0 = Math.round(p)
     const holding = Math.abs(p - k0) < 0.002 && !drag?.on
     peek.r += ((holding ? peek.want : 0) * LENS - peek.r) * 0.18
-    const through = peek.r > 2 ? (k0 < last ? k0 + 1 : k0 - 1) : -1
+    const through = peek.r > 2 ? (k0 < end ? k0 + 1 : k0 - 1) : -1
     if (through !== peek.layer && peek.masked >= 0) {
       const old = layers.find((l) => Number(l.dataset.layer) === peek.masked)
       if (old) {
@@ -697,7 +791,7 @@ export const process: Scene = (root, c) => {
       lens.style.opacity = String(clamp01(peek.r / LENS) ** 2)
       lens.style.transform = `translate(${peek.x.toFixed(1)}px, ${peek.y.toFixed(1)}px) translate(-50%, -50%) scale(${(peek.r / LENS).toFixed(3)})`
       if (through >= 0 && lensLabel) {
-        const text = `${pad(through + 1)} ${titles[through]}`
+        const text = through === end ? titles[end] : `${pad(through + 1)} ${titles[through]}`
         if (lensLabel.textContent !== text) lensLabel.textContent = text
       }
     }
@@ -720,9 +814,12 @@ export const process: Scene = (root, c) => {
       }
     }
 
+    // The caption bows out on the handoff: Work brings its own.
+    if (hud) hud.style.opacity = String(1 - clamp01((p - (end - 1)) * 1.6))
+
     // The build line: on a sweep it carries the name of what it leaves behind; on a hold it parks
     // at the edge, a handle to drag.
-    const i = p >= last ? last - 1 : Math.floor(p)
+    const i = p >= end ? end - 1 : Math.floor(p)
     const s = p - i
     const parked = s < 0.002 || s > 0.998
     if (sweep && knob && sweepLabel) {
@@ -731,7 +828,8 @@ export const process: Scene = (root, c) => {
       sweep.classList.toggle('is-parked', parked)
       const back = parked ? s > 0.5 : s > 0.75
       sweep.classList.toggle('is-flip', back)
-      const text = parked && s > 0.5 ? `← ${pad(i + 1)} ${titles[i]}` : `${pad(i + 2)} ${titles[i + 1]} →`
+      const name = (n: number) => (n === end ? titles[n] : `${pad(n + 1)} ${titles[n]}`)
+      const text = parked && s > 0.5 ? `← ${name(i)}` : `${name(i + 1)} →`
       if (sweepLabel.textContent !== text) {
         sweepLabel.textContent = text
         knob.setAttribute('aria-label', parked && s > 0.5 ? `Back to ${titles[i]}` : `On to ${titles[i + 1]}`)
@@ -752,10 +850,14 @@ export const process: Scene = (root, c) => {
           })
         }
       }
+    }
+    // The sketches boil while they're showing.
+    if (p < 1 || p > end - 1) {
       const take = Math.floor((time * 1000) / BOIL_MS) % TAKES
       if (take !== lastTake) {
         lastTake = take
         takes.forEach((g, n) => g.classList.toggle('is-on', n === take))
+        nextTakes.forEach((g, n) => g.classList.toggle('is-on', n === take))
       }
     }
 
@@ -778,7 +880,7 @@ export const process: Scene = (root, c) => {
           .add(() => (node.textContent = text))
           .fromTo(node, { yPercent: 110, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.35, ease: 'power3.out' })
       }
-      swap(hudStep, `${pad(step + 1)} / ${pad(last + 1)} ${titles[step]}`, 0)
+      swap(hudStep, step === end ? `Next · ${titles[end]}` : `${pad(step + 1)} / ${pad(last + 1)} ${titles[step]}`, 0)
       swap(hudNote, NOTES[step] ?? '', 0.06)
     }
   }
@@ -810,6 +912,7 @@ export const process: Scene = (root, c) => {
     split?.revert()
     sketch.replaceChildren()
     structure.replaceChildren()
+    nextSvg?.replaceChildren()
     tags.replaceChildren()
     layers.forEach((layer) => {
       layer.style.clipPath = ''
