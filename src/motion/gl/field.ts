@@ -114,7 +114,7 @@ void main() {
 
   if (uAssemble > 0.001) {
     col = mix(col, uBg, uAssemble * 0.6 * (1.0 - near));
-    col = mix(col, uC3, ring * 0.6);
+    col = mix(col, uC3, ring * 0.55);
   }
 
   // Dots: inside each cell, a disc whose size follows the paint's brightness.
@@ -127,7 +127,10 @@ void main() {
   }
 
   float vig = smoothstep(1.25, 0.15, length(p));
-  col = mix(uBg, col, uIntensity * vig);
+  // The outline holds its strength even where the section dims the paint (Work runs at 0.5).
+  // Lime on near-black reads far louder than indigo on paper, so dark gets less.
+  float ringGain = mix(0.5, 0.9, step(0.5, dot(uBg, vec3(0.3333))));
+  col = mix(uBg, col, max(uIntensity * vig, ring * ringGain));
 
   float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime) * 43758.5453);
   col += (g - 0.5) * 0.04;
@@ -159,6 +162,13 @@ const palettes: Record<'dark' | 'light', Palette> = {
   light: { bg: '#f1eee6', c1: '#d9d3c4', c2: '#b9b1ff', c3: '#4a3cff', lum: [0, 1] },
 }
 
+function hsl(h: number, s: number, l: number) {
+  const k = (n: number) => (n + h / 30) % 12
+  const a = s * Math.min(l, 1 - l)
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
+  return new Vec3(f(0), f(8), f(4))
+}
+
 function hex(h: string) {
   const n = parseInt(h.slice(1), 16)
   return new Vec3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
@@ -169,6 +179,8 @@ export type Field = {
   state: { structure: number; intensity: number; vel: number; assemble: number }
   /** Elements the dots assemble onto (up to RECTS; their live rects are read each frame). */
   setTargets: (els: HTMLElement[]) => void
+  /** Pull the paint toward a hue (0–360), e.g. the project in focus; null returns to the palette. */
+  tint: (hue: number | null) => void
   setTheme: (theme: 'dark' | 'light') => void
   destroy: () => void
 }
@@ -198,8 +210,8 @@ export function createField(host: HTMLElement): Field | null {
   document.documentElement.classList.add('has-gl')
 
   const trail = Array.from({ length: TRAIL }, () => new Vec3(0.5, 0.5, 0))
-  const theme = (document.documentElement.dataset.theme as 'light' | 'dark') || 'dark'
-  const p = palettes[theme]
+  const initialTheme = (document.documentElement.dataset.theme as 'light' | 'dark') || 'dark'
+  const p = palettes[initialTheme]
   const uniforms = {
     uTime: { value: 0 },
     uRes: { value: [1, 1] },
@@ -277,18 +289,40 @@ export function createField(host: HTMLElement): Field | null {
   }
   document.addEventListener('visibilitychange', onVisibility)
 
-  const setTheme = (t: 'dark' | 'light') => {
-    const next = palettes[t]
-    for (const [key, val] of [
-      ['uBg', next.bg],
-      ['uC1', next.c1],
-      ['uC2', next.c2],
-      ['uC3', next.c3],
-    ] as const) {
-      const target = hex(val)
-      gsap.to(uniforms[key].value, { x: target.x, y: target.y, z: target.z, duration: 0.8, ease: 'snap' })
+  let theme: 'dark' | 'light' = initialTheme
+  let hue: number | null = null
+
+  // The palette, with c1/c2 pulled toward the tint hue; c3 (the accent) stays the brand colour.
+  const applyColors = (duration: number) => {
+    const next = palettes[theme]
+    const tinted = (base: string, l: number, sat: number, amount: number) => {
+      const from = hex(base)
+      if (hue === null) return from
+      const to = hsl(hue, sat, l)
+      return new Vec3(from.x + (to.x - from.x) * amount, from.y + (to.y - from.y) * amount, from.z + (to.z - from.z) * amount)
     }
-    gsap.to(uniforms.uLum.value, { 0: next.lum[0], 1: next.lum[1], duration: 0.8, ease: 'snap' })
+    const dark = theme === 'dark'
+    const targets = {
+      uBg: hex(next.bg),
+      uC1: tinted(next.c1, dark ? 0.12 : 0.86, 0.35, 0.6),
+      uC2: tinted(next.c2, dark ? 0.24 : 0.74, 0.6, 0.85),
+      uC3: hex(next.c3),
+    }
+    for (const [key, target] of Object.entries(targets) as [keyof typeof targets, Vec3][]) {
+      gsap.to(uniforms[key].value, { x: target.x, y: target.y, z: target.z, duration, ease: 'snap', overwrite: true })
+    }
+    gsap.to(uniforms.uLum.value, { 0: next.lum[0], 1: next.lum[1], duration, ease: 'snap' })
+  }
+
+  const setTheme = (t: 'dark' | 'light') => {
+    theme = t
+    applyColors(0.8)
+  }
+
+  const tint = (h: number | null) => {
+    if (h === hue) return
+    hue = h
+    applyColors(1.1)
   }
 
   instance = {
@@ -297,6 +331,7 @@ export function createField(host: HTMLElement): Field | null {
       targets = els
       if (!els.length) state.assemble = 0
     },
+    tint,
     setTheme,
     destroy() {
       gsap.ticker.remove(tick)

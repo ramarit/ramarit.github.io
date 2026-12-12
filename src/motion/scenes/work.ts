@@ -4,7 +4,8 @@ import { getField, type Field } from '../gl/field'
 /**
  * The paint builds the page: scrolling into Work, the shader's dots close in on the cards'
  * outlines, and each card's screenshot develops out of a dot screen as it arrives
- * (CSS reads --dev, 0→1). Scrolling out releases the dots back into paint.
+ * (CSS reads --dev, 0→1). The paint takes on the hue of the card in focus (or hovered).
+ * Scrolling out releases the dots back into paint.
  */
 function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) {
   const horizontal = !!pin
@@ -27,6 +28,22 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
 
   let bound: Field | null = null
   const last = new Map<HTMLElement, number>()
+  // Each card's hue (set on its cover as --h): the paint takes on the project in focus.
+  const hues = cards.map((card) => {
+    const h = parseFloat(card.querySelector<HTMLElement>('.work-cover')?.style.getPropertyValue('--h') || '')
+    return Number.isFinite(h) ? h : null
+  })
+  let hovered = -1
+  const hoverOff = cards.map((card, i) => {
+    const on = () => (hovered = i)
+    const off = () => hovered === i && (hovered = -1)
+    card.addEventListener('pointerenter', on)
+    card.addEventListener('pointerleave', off)
+    return () => {
+      card.removeEventListener('pointerenter', on)
+      card.removeEventListener('pointerleave', off)
+    }
+  })
   const tick = () => {
     const field = getField()
     if (field && field !== bound) {
@@ -39,6 +56,19 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
     // Each card develops as it reaches the reading area, and never before the dots land.
     const w = window.innerWidth
     const h = window.innerHeight
+    let focus = -1
+    let best = Infinity
+    cards.forEach((card, i) => {
+      const r = card.getBoundingClientRect()
+      const off = horizontal ? Math.abs(r.left + r.width / 2 - w / 2) : Math.abs(r.top + r.height / 2 - h / 2)
+      if (off < best) {
+        best = off
+        focus = i
+      }
+    })
+    if (hovered >= 0) focus = hovered
+    if (field) field.tint(amount > 0.35 && focus >= 0 ? hues[focus] : null)
+
     for (const card of cards) {
       const r = card.getBoundingClientRect()
       const arrive = horizontal
@@ -57,6 +87,7 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
 
   return () => {
     gsap.ticker.remove(tick)
+    hoverOff.forEach((fn) => fn())
     enterTrigger.kill()
     leaveTrigger.kill()
     root.classList.remove('is-assembling')
@@ -65,7 +96,10 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
       card.classList.remove('is-developed')
     }
     const field = getField()
-    if (field) field.setTargets([])
+    if (field) {
+      field.setTargets([])
+      field.tint(null)
+    }
   }
 }
 
