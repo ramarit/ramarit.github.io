@@ -4,7 +4,8 @@ import type { CardStage } from '../gl/card'
 
 // Scroll budget, in screen heights: each step holds for HOLD, each change takes MOVE.
 const HOLD = 0.55
-const MOVE = 0.85
+const MOVE = 0.95
+const ease = (t: number) => t * t * (3 - 2 * t)
 
 /**
  * Idea → Launch, one pinned screen. Scrolling holds on each step (the copy stays put in the left
@@ -115,13 +116,17 @@ export const process: Scene = (root, c) => {
     }
     vel *= 0.9
 
-    // Copy: the old step lifts away, the new one rises in; on a hold, only one is showing.
+    // Copy, on the same beats as the card: the old step leaves as a move starts, the new one
+    // arrives as the move lands. On a hold, exactly one is showing.
     panels.forEach((panel, i) => {
-      const o = p - i
-      const shownAmount = gsap.utils.clamp(0, 1, 1 - Math.abs(o) * 1.8)
+      const leaving = gsap.utils.clamp(0, 1, p - i) // 0 → 1 over the move after this step
+      const arriving = gsap.utils.clamp(0, 1, p - (i - 1)) // 0 → 1 over the move into it
+      const out = i < last ? ease(gsap.utils.clamp(0, 1, leaving / 0.25)) : 0
+      const inn = i > 0 ? ease(gsap.utils.clamp(0, 1, (arriving - 0.72) / 0.25)) : 1
+      const shownAmount = Math.min(1 - out, inn)
       gsap.set(panel, {
         opacity: shownAmount,
-        y: o * -48,
+        y: out > 0 ? -36 * out : 36 * (1 - inn),
         visibility: shownAmount > 0.01 ? 'visible' : 'hidden',
       })
     })
