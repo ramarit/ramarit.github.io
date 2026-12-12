@@ -704,6 +704,8 @@ export const process: Scene = (root, c) => {
     const stillLanding = landing && box.bottom < 0 && (workPin?.getBoundingClientRect().top ?? 0) > 0.5
     if ((box.bottom < 0 && !stillLanding) || box.top > vh) {
       unland()
+      const field = getField()
+      if (field && field.state.hush) field.state.hush = 0
       return
     }
     if (frames.length < 90) frames.push(time)
@@ -751,6 +753,9 @@ export const process: Scene = (root, c) => {
     const gap = Math.min(vh, width || window.innerWidth) * 0.5
     const camera = (z: number) =>
       `perspective(${LENS_3D}px) translateY(${(o * vh * (-0.05 + 0.12 * clamp01(g / 0.4))).toFixed(1)}px) scale(${(1 - o * 0.56).toFixed(4)}) rotateX(${(o * 52).toFixed(2)}deg) rotateZ(${(-o * 32).toFixed(2)}deg) translateZ(${z.toFixed(1)}px)`
+    // The cursor's brush lets go over the stack: its glow swamped the sheets.
+    const field = getField()
+    if (field) field.state.hush = clamp01(o * 2)
     if (o > 0.0005) {
       // The built sheets fall away as Work lands.
       const out = 1 - clamp01((fold - 0.05) * 2.2)
@@ -952,6 +957,8 @@ export const process: Scene = (root, c) => {
     settling?.kill()
     arrive.kill()
     tintField(null)
+    const field = getField()
+    if (field) field.state.hush = 0
     for (const p of pieces) {
       p.tween.kill()
       p.node.style.translate = ''

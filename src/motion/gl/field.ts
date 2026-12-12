@@ -36,6 +36,7 @@ uniform vec3 uC3;
 uniform vec2 uLum; // contrast guard: [min, max] relative luminance the field may reach
 uniform vec4 uRects[${RECTS}]; // layout targets in uv: x0, y0, x1, y1 (empty when x1 <= x0)
 uniform float uAssemble;
+uniform float uHush;
 uniform sampler2D uInkMap; // the ink element's text, blurred, in its own box
 uniform vec4 uInkRect;     // that box in uv: x0, y0, x1, y1
 uniform float uInk;
@@ -99,7 +100,8 @@ void main() {
 
   // Brush trail: each point pushes and inks the paint around it. While the dots build a section
   // (Work), the brush all but lets go: through the dot screen it read as an x-ray under the cards.
-  float brush = 1.0 - smoothstep(0.0, 0.6, uAssemble) * 0.94;
+  // uHush: a section can ask the same (Process, while its stack is open).
+  float brush = (1.0 - smoothstep(0.0, 0.6, uAssemble) * 0.94) * (1.0 - uHush * 0.92);
   vec2 warp = vec2(0.0);
   float ink = 0.0;
   for (int i = 0; i < ${TRAIL}; i++) {
@@ -229,7 +231,7 @@ function hex(h: string) {
 
 export type Field = {
   /** Live uniforms other modules tween with GSAP. */
-  state: { structure: number; intensity: number; vel: number; assemble: number; ink: number }
+  state: { structure: number; intensity: number; vel: number; assemble: number; ink: number; hush: number }
   /** Body copy (a selector) the field keeps readable: the guard tightens around matches on screen. */
   setQuiet: (selector: string) => void
   /** Text element whose lines bleed into the paint as ink (null to clear). */
@@ -285,6 +287,7 @@ export function createField(host: HTMLElement): Field | null {
     uQuiet: { value: Array.from({ length: QUIET }, () => new Vec4(0, 0, 0, 0)) },
     uRects: { value: Array.from({ length: RECTS }, () => new Vec4(0, 0, 0, 0)) },
     uAssemble: { value: 0 },
+    uHush: { value: 0 },
     uInkMap: { value: new Texture(gl, { generateMipmaps: false, flipY: true }) },
     uInkRect: { value: new Vec4(0, 0, 0, 0) },
     uInk: { value: 0 },
@@ -292,7 +295,7 @@ export function createField(host: HTMLElement): Field | null {
   const program = new Program(gl, { vertex, fragment, uniforms })
   const mesh = new Mesh(gl, { geometry: new Triangle(gl), program })
 
-  const state = { structure: 0, intensity: 0.9, vel: 0, assemble: 0, ink: 0 }
+  const state = { structure: 0, intensity: 0.9, vel: 0, assemble: 0, ink: 0, hush: 0 }
 
   // Ink: the element's text lines drawn into a small canvas (half res, padded so the blur has
   // room), redrawn on resize and once fonts load. Each frame only the box position updates.
@@ -418,6 +421,7 @@ export function createField(host: HTMLElement): Field | null {
     uniforms.uIntensity.value = state.intensity
     uniforms.uVel.value += (state.vel - uniforms.uVel.value) * 0.08
     uniforms.uAssemble.value += (state.assemble - uniforms.uAssemble.value) * 0.12
+    uniforms.uHush.value += (state.hush - uniforms.uHush.value) * 0.1
     if (uniforms.uAssemble.value > 0.001 && targets.length) syncRects()
     uniforms.uInk.value += ((inkEl ? state.ink : 0) - uniforms.uInk.value) * 0.06
     if (uniforms.uInk.value > 0.001) syncInk()
