@@ -2,106 +2,46 @@
 import { Image } from 'astro:assets'
 import { process } from '../content/site'
 import still from '../assets/process/browser.webp'
-import cartouche from '../assets/process/collage/cartouche.png'
-import envelope from '../assets/process/collage/envelope.png'
-import pencil from '../assets/process/collage/pencil.png'
-import instruments from '../assets/process/collage/instruments.png'
-import compass from '../assets/process/collage/compass.png'
-import trunk from '../assets/process/collage/trunk.png'
-import medal from '../assets/process/collage/medal.png'
-import portrait from '../assets/photos/ryan-amarit.webp'
-import lawpay from '../assets/work/lawpay.jpg'
-import museum from '../assets/work/modern-art-museum.jpg'
+import curtain from '../assets/process/hotel/curtain.webp'
+import mountains from '../assets/process/hotel/mountains.webp'
+import hill from '../assets/process/hotel/hill.webp'
+import hotel from '../assets/process/hotel/hotel.webp'
+import floors from '../assets/process/hotel/floors.webp'
+import lift from '../assets/process/hotel/lift.webp'
 
 const NUMBERS = ['One', 'Two', 'Three', 'Four']
-
-// Each chapter's set: a colour and the collage either side of the window, in mirrored pairs.
-// x/y/w are percentages of the set (x from its own side, so pairs mirror); r is the tilt.
-type Cutout = { src: ImageMetadata; x: number; y: number; w: number; r: number; print?: boolean }
-const SETS: { tone: string; left: Cutout[]; right: Cutout[] }[] = [
-  {
-    tone: 'rose',
-    left: [
-      { src: envelope, x: 4, y: 18, w: 21, r: -4 },
-      { src: pencil, x: 6, y: 74, w: 18, r: 8 },
-    ],
-    right: [
-      { src: portrait, x: 6, y: 14, w: 13, r: 3, print: true },
-      { src: pencil, x: 6, y: 74, w: 18, r: -8 },
-    ],
-  },
-  {
-    tone: 'butter',
-    left: [{ src: instruments, x: 3, y: 46, w: 22, r: -3 }],
-    right: [{ src: compass, x: 8, y: 40, w: 11, r: 4 }],
-  },
-  {
-    tone: 'mint',
-    left: [{ src: lawpay, x: 4, y: 30, w: 19, r: -3, print: true }],
-    right: [{ src: museum, x: 4, y: 30, w: 19, r: 3, print: true }],
-  },
-  {
-    tone: 'sky',
-    left: [{ src: trunk, x: 3, y: 52, w: 21, r: -3 }],
-    right: [{ src: medal, x: 6, y: 22, w: 15, r: 6 }],
-  },
-]
 const LABELS = { nav: 'Navigation', headline: 'Headline', image: 'Reel', card3: 'Work' }
+const wide = { widths: [960, 1600, 2400], sizes: '100vw', loading: 'lazy' as const, decoding: 'async' as const }
 ---
 
-<!-- Idea → Launch, staged like a film in four chapters. With motion: one pinned screen, a pastel
-     set per chapter (whip-panning sideways between them) with a collage of real cutouts either
-     side, a title card in an engraved cartouche, and a browser window dead centre, drawn and
-     worked up from a pencil sketch, through a cut-away and code, to the real site
-     (scenes/process.ts, gl/browser.ts, modelled in scripts/blender/process_browser.py). The
-     "spot" is an invisible box that places the window at each size. Without motion or WebGL:
-     the steps as a list beside a still of the finished window. Cutouts: public-domain objects
-     from The Met (scripts/collage/cutouts.py), plus Ryan's own photo and work. -->
+<!-- Idea → Launch, as the opening of a film. With motion, one pinned screen that scrolling plays:
+     a title card in the dark; curtains part on Hotel Amarit (an original miniature, modelled and
+     rendered in scripts/blender/process_hotel.py) and the camera pushes in through the doors;
+     inside, the building is cut open and a browser window rides the lift up four floors, one per
+     chapter, drawn and worked up from a pencil sketch to the real site (gl/browser.ts); at the
+     top it grows to fill the screen and becomes the page again (scenes/process.ts). Without
+     motion: the hotel as a still beside the steps as a list. -->
 <section id="process" class="process" data-section="process" data-gl="process">
   <div class="process-pin" data-process-pin>
-    <div class="process-sets" aria-hidden="true">
-      <div class="process-reel" data-process-reel>
-        {
-          SETS.map((set, i) => (
-            <div class={`process-set tone-${set.tone}`}>
-              <div class="process-title">
-                <Image class="process-cartouche" src={cartouche} alt="" widths={[360, 600]} sizes="24rem" loading="lazy" />
-                <p class="process-title-text">
-                  <span class="mono">Chapter {NUMBERS[i]}</span>
-                  <b>{process[i].title}</b>
-                </p>
-              </div>
-              {(['left', 'right'] as const).map((side) =>
-                set[side].map((c, j) => (
-                  <Image
-                    data-i={j}
-                    class:list={['process-cutout', { 'is-print': c.print }]}
-                    src={c.src}
-                    alt=""
-                    widths={[240, 480]}
-                    sizes="22vw"
-                    loading="lazy"
-                    data-cutout
-                    style={`--x:${c.x}%;--y:${c.y}%;--w:${c.w}%;--r:${c.r}deg;${side}:var(--x)`}
-                  />
-                )),
-              )}
-            </div>
-          ))
-        }
+    <div class="process-film" aria-hidden="true">
+      <div class="process-interior" data-interior>
+        <Image class="process-floors" data-floors src={floors} alt="" widths={[1000, 2000]} sizes="300vw" loading="lazy" decoding="async" />
+      </div>
+      <div class="process-exterior" data-exterior>
+        <Image class="process-layer" data-layer="0.25" src={mountains} alt="" {...wide} />
+        <div class="process-haze"></div>
+        <Image class="process-layer" data-layer="0.6" src={hill} alt="" {...wide} />
+        <Image class="process-layer" data-layer="1" src={hotel} alt="" {...wide} />
       </div>
     </div>
 
-    <div class="wrap process-head">
-      <p class="eyebrow">Process</p>
-      <h2 class="h-section" data-split>From idea to launch</h2>
-    </div>
-
+    <div class="process-car" data-spot="stage" aria-hidden="true" data-car></div>
     <div class="process-stage" data-process-stage aria-hidden="true">
       <canvas data-process-canvas></canvas>
       <Image class="process-still" src={still} alt="" widths={[600, 1200]} sizes="(min-width: 1000px) 50vw, 90vw" loading="lazy" decoding="async" />
     </div>
-    <div class="process-spot" data-spot="stage" aria-hidden="true"></div>
+    <Image class="process-frame" data-frame src={lift} alt="" widths={[600, 1200]} sizes="70vw" loading="lazy" decoding="async" aria-hidden="true" />
+
     <div class="process-labels" aria-hidden="true">
       {Object.entries(LABELS).map(([part, text], i) => (
         <span class="process-label mono" data-label={part}>
@@ -110,12 +50,25 @@ const LABELS = { nav: 'Navigation', headline: 'Headline', image: 'Reel', card3: 
       ))}
     </div>
 
+    <div class="process-curtains" aria-hidden="true" data-curtains>
+      <Image class="process-curtain is-left" src={curtain} alt="" widths={[680]} sizes="50vw" loading="lazy" />
+      <Image class="process-curtain is-right" src={curtain} alt="" widths={[680]} sizes="50vw" loading="lazy" />
+    </div>
+
+    <div class="process-head" data-process-card>
+      <p class="process-presents mono" aria-hidden="true">Ryan Amarit presents</p>
+      <p class="eyebrow">Process</p>
+      <h2 class="h-section">From idea to launch</h2>
+      <p class="process-sub" aria-hidden="true">A picture in four chapters</p>
+    </div>
+
     <ol class="process-track" data-process-track>
       {
         process.map((step, i) => (
           <li class="process-panel" data-step={i}>
             <p class="mono process-index">
               <span class="sr-only">Step </span>0{i + 1} <span aria-hidden="true">/ 0{process.length}</span>
+              <span class="process-chapter" aria-hidden="true"> · Chapter {NUMBERS[i]}</span>
             </p>
             <h3>{step.title}</h3>
             <p class="process-body">{step.body}</p>
@@ -123,6 +76,8 @@ const LABELS = { nav: 'Navigation', headline: 'Headline', image: 'Reel', card3: 
         ))
       }
     </ol>
+
+    <div class="process-fade" aria-hidden="true" data-fade></div>
 
     <div class="process-progress" aria-hidden="true">
       <span class="mono" data-process-count>01</span>
