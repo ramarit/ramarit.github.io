@@ -10,6 +10,15 @@ const HUES: (number | null)[] = [222, 160, 280, null, null]
 // The handoff: after Ship, one more sweep leaves a sketch of the Work section behind, laid out
 // where Work will be; it holds briefly, then the pin lets go and the real Work rises into place.
 const END_HOLD = 0.35
+// The payoff on Ship: the four layers lift apart into a tilted stack, every stage at once (OPEN),
+// hold there (SPREAD), and close back into the shipped section (CLOSE).
+const OPEN = 1.2
+const SPREAD = 0.8
+const CLOSE = 0.9
+const STACK = ['All four at once', 'Sketch, layout, code, shipped: one page']
+// Leaving: the Work sketch stays put while the real Work rises into it; each piece turns real over
+// the last MORPH screens of the way.
+const MORPH = 0.5
 // What each stage is, for the caption that stays up through all of them.
 const NOTES = [
   "Drawn before it's built",
@@ -180,7 +189,26 @@ export const process: Scene = (root, c) => {
   const end = layers.length - 1
   const titles = [...panels.map((p) => p.querySelector('h3')?.textContent?.trim() ?? ''), 'Work']
   const nextSvg = root.querySelector<SVGSVGElement>('[data-next]')
-  const view = { phase: 0, draw: 0 }
+  const view = { phase: 0, draw: 0, open: 0 }
+  // Each built layer's name, on its sheet when the stack opens.
+  const sheets = layers.filter((l) => Number(l.dataset.layer) <= last)
+  const sheetLabels = sheets.map((layer) => {
+    const k = Number(layer.dataset.layer)
+    const label = document.createElement('span')
+    label.className = 'process-sheet-label mono'
+    label.setAttribute('aria-hidden', 'true')
+    label.textContent = `${pad(k + 1)} ${titles[k]}`
+    layer.append(label)
+    return label
+  })
+  // The Work section, and the pieces of it that turn real out of their sketch.
+  const work = document.querySelector<HTMLElement>('.work')
+  const workPin = work?.querySelector<HTMLElement>('.work-pin') ?? work
+  const workHead = work?.querySelector<HTMLElement>('.work-head') ?? null
+  let morphEls: HTMLElement[] = []
+  let morphGroups: SVGGElement[][] = []
+  let morphNote: SVGGElement[] = []
+  let morphed = -1
   const title = real.querySelector<HTMLElement>('.process-title')
   const split = title ? new SplitText(title, { type: 'words' }) : null
 
@@ -450,9 +478,18 @@ export const process: Scene = (root, c) => {
 
     // ── The handoff: the Work section, sketched where it'll be once it's pinned in place ──
     nextTakes = []
-    const work = document.querySelector<HTMLElement>('.work')
-    const workPin = work?.querySelector<HTMLElement>('.work-pin') ?? work
+    morphGroups = []
+    morphNote = []
     if (nextSvg && workPin) {
+      const els = [
+        work?.querySelector<HTMLElement>('.work-head .eyebrow'),
+        work?.querySelector<HTMLElement>('.work-head .h-section'),
+        work?.querySelector<HTMLElement>('.work-head .lede'),
+        ...gsap.utils.toArray<HTMLElement>('[data-work-card]', work),
+      ].filter((n): n is HTMLElement => !!n)
+      if (morphEls.length) clearMorph()
+      morphEls = els
+      morphGroups = els.map(() => [])
       // Pinned (wide screens), Work sits exactly where its pin holds it; otherwise its heading is
       // set where this section's heading sits.
       const head = work?.querySelector('.work-head')
@@ -467,9 +504,24 @@ export const process: Scene = (root, c) => {
       for (let t = 0; t < TAKES; t++) {
         const r = rng(901 + t * 37)
         const g = svgEl('g', { class: 'process-take', filter: 'url(#process-graphite)' })
+        // One group per piece of Work, so each can hand over to its real self on its own.
+        const parts = els.map((_, n) => {
+          const part = svgEl('g', {})
+          morphGroups[n].push(part)
+          g.append(part)
+          return part
+        })
+        const noteG = svgEl('g', {})
+        morphNote.push(noteG)
+        g.append(noteG)
+        let into: SVGGElement = noteG
+        const of = (node: Element | null | undefined) => {
+          const n = node ? els.indexOf(node as HTMLElement) : -1
+          into = n >= 0 ? parts[n] : noteG
+        }
         let order = 0
         const add = (node: SVGPathElement | SVGTextElement, x: number) => {
-          g.append(node)
+          into.append(node)
           const delay = Math.min(0.5, order++ * 0.012)
           if (node instanceof SVGTextElement) {
             enter(node, end, { clipPath: 'inset(-20% 100% -20% -2%)' }, { clipPath: 'inset(-20% 0% -20% -2%)', duration: 0.6, delay, ease: 'power2.out' }, x)
@@ -487,8 +539,10 @@ export const process: Scene = (root, c) => {
           }
         }
         const eyebrowW = work?.querySelector('.work-head .eyebrow')
+        of(eyebrowW)
         for (const l of eyebrowW ? linesAt(eyebrowW) : []) hand(l.text, l.box.x, l.box.y + l.box.h * 0.85, l.box.h * 1.3, 'hand hand-soft')
         const h2 = work?.querySelector('.work-head .h-section')
+        of(h2)
         if (h2) {
           // Its own box, not its words': they start lowered, for Work's own entrance.
           const l = at(h2)
@@ -499,8 +553,10 @@ export const process: Scene = (root, c) => {
           path(pencilLine([l.x, l.y + l.h], [l.x + w, l.y + l.h + 2], r, 1.2), 'ink', l.x)
         }
         const lede = work?.querySelector('.work-head .lede')
+        of(lede)
         for (const l of lede ? linesAt(lede) : []) path(pencilScribble(l.box, r), 'ink ink-soft', l.box.x)
         work?.querySelectorAll('[data-work-card]').forEach((card) => {
+          of(card)
           const cb = at(card)
           if (cb.x > width || cb.y > height) return
           for (const d of pencilBox({ x: cb.x - 3, y: cb.y - 3, w: cb.w + 6, h: cb.h + 8 }, r)) path(d, 'ink', cb.x)
@@ -519,6 +575,7 @@ export const process: Scene = (root, c) => {
           })
         })
         const hb = h2 ? at(h2) : null
+        of(null)
         if (hb && wide) {
           const fs = Math.min(30, Math.max(20, width * 0.017))
           hand('the real thing, next ↓', right - fs * 11, hb.y + hb.h * 0.6, fs, 'note', 0, -3)
@@ -540,7 +597,8 @@ export const process: Scene = (root, c) => {
   }
 
   // ── The scroll: hold, sweep, hold, sweep, … hold ──
-  const holds = layers.map((_, k) => (k === end ? END_HOLD : HOLD))
+  // Ship holds long enough for the stack to open and close.
+  const holds = layers.map((_, k) => (k === end ? END_HOLD : k === last ? HOLD + OPEN + SPREAD + CLOSE + 0.4 : HOLD))
   const holdAt = (k: number) => holds.slice(0, k).reduce((a, b) => a + b, 0) + MOVE * k
   const units = holdAt(end) + holds[end]
   const tl = gsap.timeline({
@@ -559,6 +617,9 @@ export const process: Scene = (root, c) => {
     tl.to(view, { phase: i + 1, duration: MOVE, ease: 'power1.inOut' }, holdAt(i) + holds[i])
   }
   tl.to({}, { duration: holds[end] }, units - holds[end])
+  const opens = holdAt(last) + 0.55
+  tl.to(view, { open: 1, duration: OPEN, ease: 'power2.inOut' }, opens)
+  tl.to(view, { open: 0, duration: CLOSE, ease: 'power3.inOut' }, opens + OPEN + SPREAD)
 
   // Created after the pinned timeline so their positions include the pin's scroll distance.
   // The sketch draws itself while the section scrolls up into place.
@@ -586,7 +647,7 @@ export const process: Scene = (root, c) => {
     if (!st) return null
     const k = Math.round(phase)
     const i = Math.floor(phase)
-    const t = Math.abs(phase - k) < 1e-4 ? holdAt(k) + holds[k] / 2 : holdAt(i) + holds[i] + MOVE * unease(phase - i)
+    const t = Math.abs(phase - k) < 1e-4 ? holdAt(k) + Math.min(holds[k], HOLD) / 2 : holdAt(i) + holds[i] + MOVE * unease(phase - i)
     return st.start + (t / units) * (st.end - st.start)
   }
   const scrollTo = (phase: number) => {
@@ -612,7 +673,7 @@ export const process: Scene = (root, c) => {
 
   let drag: { id: number; x0: number; y0: number; i: number; s0: number; on: boolean; moved: boolean } | null = null
   const onDown = (event: PointerEvent) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || view.open > 0.01) return
     drag = { id: event.pointerId, x0: event.clientX, y0: event.clientY, i: 0, s0: 0, on: false, moved: false }
   }
   const onMove = (event: PointerEvent) => {
@@ -729,6 +790,38 @@ export const process: Scene = (root, c) => {
     count('fps', fps, (n) => `${Math.round(n)} fps`)
   }
 
+  // m: how real Work is (0 sketch, 1 real); fade: how much the sketch itself still shows.
+  let lastFade = -1
+  let lastGap = -1
+  // gap: how far below its sketch the real Work still is, in px; each sketched piece drops onto
+  // its real self as it turns.
+  function setMorph(m: number, fade: number, gap = 0) {
+    const q = Math.round(m * 200) / 200
+    const gq = Math.round(gap)
+    if (q === morphed && fade === lastFade && gq === lastGap) return
+    morphed = q
+    lastFade = fade
+    lastGap = gq
+    const n = morphEls.length
+    morphEls.forEach((el, j) => {
+      // The heading leads, the cards follow in order.
+      const mj = clamp01((q - 0.3) * 2 - (j / Math.max(1, n - 1)) * 0.4)
+      el.style.filter = mj >= 0.995 ? '' : `opacity(${mj.toFixed(3)}) blur(${((1 - mj) * 10).toFixed(1)}px)`
+      const show = String(fade ? 1 - clamp01((mj - 0.3) * 1.5) : 1)
+      // The sketch catches the rising Work early, rides on it, and the real piece comes through.
+      const drop = fade && q > 0 && q < 1 ? `translate(0px, ${(gq * gsap.parseEase('power2.inOut')(clamp01(q * 2.5))).toFixed(1)}px)` : ''
+      morphGroups[j]?.forEach((g) => {
+        g.style.opacity = show
+        g.style.transform = drop
+      })
+    })
+    morphNote.forEach((g) => (g.style.opacity = String(fade ? 1 - clamp01(q * 2.5) : 1)))
+  }
+  function clearMorph() {
+    morphEls.forEach((el) => (el.style.filter = ''))
+    morphed = -1
+  }
+
   let shown = -1
   const tick = (time: number) => {
     // Where the section is, read directly: triggers made beside a pin can miss its spacing after
@@ -737,7 +830,11 @@ export const process: Scene = (root, c) => {
     const vh = window.innerHeight
     const present = box.top < vh * 0.4 && box.bottom > vh * 0.6
     if (!present) tintField(null)
-    if (box.bottom < 0 || box.top > vh) return
+    if (box.bottom < 0 || box.top > vh) {
+      // Gone past (or not reached): Work is wholly itself, its sketch put away.
+      if (morphed !== 1 || lastFade !== 1) setMorph(1, 1)
+      return
+    }
     if (frames.length < 90) frames.push(time)
 
     // A settled drag hands back to the scroll once the scroll has caught up.
@@ -757,9 +854,52 @@ export const process: Scene = (root, c) => {
       layer.style.clipPath = `inset(-40px ${((1 - from) * 100).toFixed(3)}% -40px ${(to * 100).toFixed(3)}%)`
     })
 
+    // The stack: every built layer whole, each lifted off the one below, the lot tilted back.
+    const o = view.open
+    if (o > 0.0005) {
+      const gap = Math.min(vh, width || window.innerWidth) * 0.5
+      sheets.forEach((layer, n) => {
+        const k = Number(layer.dataset.layer)
+        // The top sheet leaves first and the sketch last.
+        const ok = clamp01(o * 1.45 - (last - k) * 0.15)
+        const lift = gsap.parseEase('power2.out')(ok)
+        reveal[k] = 1
+        cover[k] = 0
+        layer.style.visibility = 'visible'
+        layer.style.clipPath = 'none'
+        layer.style.zIndex = String(k + 1)
+        layer.style.transform = `translateY(${(-o * vh * 0.05).toFixed(1)}px) scale(${(1 - o * 0.56).toFixed(4)}) rotateX(${(o * 52).toFixed(2)}deg) rotateZ(${(-o * 32).toFixed(2)}deg) translateZ(${((k - last / 2) * gap * lift).toFixed(1)}px)`
+        layer.style.setProperty('--sheet', o.toFixed(3))
+        sheetLabels[n].style.opacity = String(clamp01(ok * 2 - 0.6))
+      })
+      build.classList.add('is-open')
+    } else if (build.classList.contains('is-open')) {
+      build.classList.remove('is-open')
+      sheets.forEach((layer) => {
+        layer.style.transform = ''
+        layer.style.zIndex = ''
+        layer.style.removeProperty('--sheet')
+      })
+      sheetLabels.forEach((l) => (l.style.opacity = ''))
+    }
+
+    // Leaving: the Work sketch holds still on screen until the real Work, rising, reaches it;
+    // then they move together. Each piece turns real as it closes in on its sketch.
+    const next = layers.find((l) => Number(l.dataset.layer) === end)
+    if (next && workPin) {
+      const wide = window.matchMedia('(min-width: 1000px)').matches
+      const ref = wide || !workHead ? workPin.getBoundingClientRect().top : workHead.getBoundingClientRect().top - parseFloat(getComputedStyle(real).paddingTop)
+      const top = build.getBoundingClientRect().top
+      const hold = Math.min(0, ref) - top
+      const t = p > end - 0.5 && hold > 0.5 ? hold : 0
+      next.style.translate = t ? `0 ${t.toFixed(1)}px` : ''
+      pin.style.overflow = t ? 'visible' : ''
+      setMorph(p > end - 0.5 ? clamp01(1 - ref / (vh * MORPH)) : 1, p > end - 0.5 ? 1 : 0, Math.max(0, ref - Math.min(0, ref)))
+    }
+
     // The lens, on a hold: the stage under it is cut away and the next one shows through.
     const k0 = Math.round(p)
-    const holding = Math.abs(p - k0) < 0.002 && !drag?.on
+    const holding = Math.abs(p - k0) < 0.002 && !drag?.on && o < 0.0005
     peek.r += ((holding ? peek.want : 0) * LENS - peek.r) * 0.18
     const through = peek.r > 2 ? (k0 < end ? k0 + 1 : k0 - 1) : -1
     if (through !== peek.layer && peek.masked >= 0) {
@@ -819,6 +959,7 @@ export const process: Scene = (root, c) => {
 
     // The build line: on a sweep it carries the name of what it leaves behind; on a hold it parks
     // at the edge, a handle to drag.
+    if (sweep) sweep.style.opacity = o > 0.0005 ? String(1 - clamp01(o * 4)) : ''
     const i = p >= end ? end - 1 : Math.floor(p)
     const s = p - i
     const parked = s < 0.002 || s > 0.998
@@ -852,7 +993,7 @@ export const process: Scene = (root, c) => {
       }
     }
     // The sketches boil while they're showing.
-    if (p < 1 || p > end - 1) {
+    if (p < 1 || p > end - 1 || o > 0.0005) {
       const take = Math.floor((time * 1000) / BOIL_MS) % TAKES
       if (take !== lastTake) {
         lastTake = take
@@ -862,10 +1003,12 @@ export const process: Scene = (root, c) => {
     }
 
     const step = Math.round(p)
+    // The caption's stage: the five, and the stack.
+    const stage = o > 0.35 ? end + 1 : step
     if (present) tintField(HUES[step])
-    if (step !== shown) {
+    if (stage !== shown) {
       const first = shown < 0
-      shown = step
+      shown = stage
       panels.forEach((panel, n) => panel.toggleAttribute('aria-current', n === step))
       if (step === last) stats()
       // The caption rolls over to the new stage.
@@ -880,8 +1023,8 @@ export const process: Scene = (root, c) => {
           .add(() => (node.textContent = text))
           .fromTo(node, { yPercent: 110, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.35, ease: 'power3.out' })
       }
-      swap(hudStep, step === end ? `Next · ${titles[end]}` : `${pad(step + 1)} / ${pad(last + 1)} ${titles[step]}`, 0)
-      swap(hudNote, NOTES[step] ?? '', 0.06)
+      swap(hudStep, stage > end ? STACK[0] : step === end ? `Next · ${titles[end]}` : `${pad(step + 1)} / ${pad(last + 1)} ${titles[step]}`, 0)
+      swap(hudNote, stage > end ? STACK[1] : NOTES[step] ?? '', 0.06)
     }
   }
   gsap.ticker.add(tick)
@@ -913,12 +1056,20 @@ export const process: Scene = (root, c) => {
     sketch.replaceChildren()
     structure.replaceChildren()
     nextSvg?.replaceChildren()
+    clearMorph()
+    sheetLabels.forEach((l) => l.remove())
+    build.classList.remove('is-open')
+    pin.style.overflow = ''
     tags.replaceChildren()
     layers.forEach((layer) => {
       layer.style.clipPath = ''
       layer.style.visibility = ''
       layer.style.maskImage = ''
       layer.style.webkitMaskImage = ''
+      layer.style.transform = ''
+      layer.style.translate = ''
+      layer.style.zIndex = ''
+      layer.style.removeProperty('--sheet')
     })
     panels.forEach((panel) => panel.removeAttribute('aria-current'))
   }

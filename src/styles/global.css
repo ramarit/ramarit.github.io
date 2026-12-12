@@ -590,6 +590,10 @@ main {
 .js-motion .process-next {
   display: block;
 }
+/* It lies over Work as Work rises into it: clicks go through. */
+.js-motion .process-next {
+  pointer-events: none;
+}
 .process-structure svg,
 .process-sketch svg,
 .process-next svg {
@@ -760,6 +764,39 @@ main {
   font-size: clamp(1.4rem, 2.2vw, 2.2rem);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+}
+
+/* The payoff: the built layers lift apart into a tilted stack of sheets, each labelled. */
+.js-motion .process {
+  position: relative;
+  z-index: 2;
+}
+.js-motion .process-build {
+  perspective: 2400px;
+  perspective-origin: 50% 40%;
+}
+.js-motion .process-layer {
+  transform-origin: 50% 55%;
+}
+.process-sheet-label {
+  display: none;
+}
+.js-motion .process-build.is-open .process-layer {
+  background: color-mix(in oklab, var(--bg) calc(var(--sheet, 0) * 52%), transparent);
+  outline: 1px solid color-mix(in oklab, var(--ink) calc(var(--sheet, 0) * 22%), transparent);
+  border-radius: calc(var(--sheet, 0) * 14px);
+  box-shadow: 0 30px 80px -30px color-mix(in oklab, #000 calc(var(--sheet, 0) * 45%), transparent);
+}
+.js-motion .process-build.is-open .process-sheet-label {
+  display: block;
+  position: absolute;
+  top: 1.1rem;
+  left: var(--gutter);
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 0;
 }
 
 /* The caption: what you're looking at, through every stage, where the eyebrow sits. */
