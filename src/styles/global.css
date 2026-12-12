@@ -869,6 +869,40 @@ main {
   right: 12px;
 }
 
+/* The lens: a ring where the mouse looks through to the next stage. */
+.process-lens {
+  display: none;
+}
+.js-motion .process-lens {
+  display: block;
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--bg) 60%, transparent), 0 18px 60px -20px color-mix(in oklab, var(--accent) 50%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.process-lens span {
+  position: absolute;
+  top: -0.6rem;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--bg);
+}
+
 /* Small screens: the steps two by two, smaller. Short ones lose the step copy. */
 @media (max-width: 999px) {
   .js-motion .process-track {

@@ -13,6 +13,8 @@ const NOTES = ["Drawn before it's built", 'Measured: grid, type and spacing', 'W
 // second while it's on screen.
 const TAKES = 3
 const BOIL_MS = 130
+// The lens's radius, in px.
+const LENS = 150
 // How far ahead of the build line the outgoing stage gets pushed, in px.
 const PUSH = 140
 const SVG = 'http://www.w3.org/2000/svg'
@@ -154,6 +156,8 @@ export const process: Scene = (root, c) => {
   const sweepLabel = root.querySelector<HTMLElement>('[data-sweep-label]')
   const hudStep = root.querySelector<HTMLElement>('[data-hud-step]')
   const hudNote = root.querySelector<HTMLElement>('[data-hud-note]')
+  const lens = root.querySelector<HTMLElement>('[data-lens]')
+  const lensLabel = root.querySelector<HTMLElement>('[data-lens-label]')
   const layers = gsap.utils.toArray<HTMLElement>('[data-layer]', root)
   const panels = gsap.utils.toArray<HTMLElement>('.process-real [data-step]', root)
   if (!pin || !build || !real || !code || !sketch || !structure || !tags || !panels.length) return
@@ -538,7 +542,11 @@ export const process: Scene = (root, c) => {
       drag.x0 = event.clientX
       settling?.kill()
       build.classList.add('is-dragging')
-      build.setPointerCapture(event.pointerId)
+      try {
+        build.setPointerCapture(event.pointerId)
+      } catch {
+        // The pointer's already gone: the window-level listeners carry the drag anyway.
+      }
     }
     drag.moved = true
     const s = clamp01(drag.s0 + (event.clientX - drag.x0) / (width || 1))
@@ -570,6 +578,19 @@ export const process: Scene = (root, c) => {
     else return
     event.preventDefault()
   }
+  // ── The lens: a mouse over a stage looks through to the next one ──
+  const peek = { x: 0, y: 0, r: 0, want: 0, layer: -1, masked: -1 }
+  const onHover = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return
+    const rc = build.getBoundingClientRect()
+    peek.x = event.clientX - rc.left
+    peek.y = event.clientY - rc.top
+    peek.want = (event.target as Element | null)?.closest('[data-knob]') ? 0 : 1
+  }
+  const onLeave = () => (peek.want = 0)
+  build.addEventListener('pointermove', onHover, { passive: true })
+  build.addEventListener('pointerleave', onLeave)
+
   build.addEventListener('pointerdown', onDown)
   window.addEventListener('pointermove', onMove, { passive: true })
   window.addEventListener('pointerup', onUp)
@@ -642,9 +663,49 @@ export const process: Scene = (root, c) => {
       layer.style.clipPath = `inset(-40px ${((1 - from) * 100).toFixed(3)}% -40px ${(to * 100).toFixed(3)}%)`
     })
 
-    // The pieces: in once the line has passed them; pushed along just ahead of the line.
+    // The lens, on a hold: the stage under it is cut away and the next one shows through.
+    const k0 = Math.round(p)
+    const holding = Math.abs(p - k0) < 0.002 && !drag?.on
+    peek.r += ((holding ? peek.want : 0) * LENS - peek.r) * 0.18
+    const through = peek.r > 2 ? (k0 < last ? k0 + 1 : k0 - 1) : -1
+    if (through !== peek.layer && peek.masked >= 0) {
+      const old = layers.find((l) => Number(l.dataset.layer) === peek.masked)
+      if (old) {
+        old.style.maskImage = ''
+        old.style.webkitMaskImage = ''
+      }
+      peek.masked = -1
+    }
+    peek.layer = through
+    if (through >= 0) {
+      const at = `${peek.x.toFixed(1)}px ${peek.y.toFixed(1)}px`
+      const r = peek.r.toFixed(1)
+      for (const layer of layers) {
+        const k = Number(layer.dataset.layer)
+        if (k === through) {
+          layer.style.visibility = 'visible'
+          layer.style.clipPath = `circle(${r}px at ${at})`
+        } else if (k === k0) {
+          const mask = `radial-gradient(circle ${r}px at ${at}, transparent ${(peek.r - 1).toFixed(1)}px, #000 ${r}px)`
+          layer.style.maskImage = mask
+          layer.style.webkitMaskImage = mask
+          peek.masked = k
+        }
+      }
+    }
+    if (lens) {
+      lens.style.opacity = String(clamp01(peek.r / LENS) ** 2)
+      lens.style.transform = `translate(${peek.x.toFixed(1)}px, ${peek.y.toFixed(1)}px) translate(-50%, -50%) scale(${(peek.r / LENS).toFixed(3)})`
+      if (through >= 0 && lensLabel) {
+        const text = `${pad(through + 1)} ${titles[through]}`
+        if (lensLabel.textContent !== text) lensLabel.textContent = text
+      }
+    }
+
+    // The pieces: in once the line has passed them (or the lens is on them); pushed along just
+    // ahead of the line.
     for (const piece of pieces) {
-      const on = piece.x <= reveal[piece.k] * width + 2
+      const on = piece.x <= reveal[piece.k] * width + 2 || piece.k === through
       if (on !== piece.on) {
         piece.on = on
         if (on) piece.tween.play()
@@ -730,6 +791,8 @@ export const process: Scene = (root, c) => {
     mo.disconnect()
     ScrollTrigger.removeEventListener('refresh', redraw)
     build.removeEventListener('pointerdown', onDown)
+    build.removeEventListener('pointermove', onHover)
+    build.removeEventListener('pointerleave', onLeave)
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('pointercancel', onUp)
@@ -751,6 +814,8 @@ export const process: Scene = (root, c) => {
     layers.forEach((layer) => {
       layer.style.clipPath = ''
       layer.style.visibility = ''
+      layer.style.maskImage = ''
+      layer.style.webkitMaskImage = ''
     })
     panels.forEach((panel) => panel.removeAttribute('aria-current'))
   }
