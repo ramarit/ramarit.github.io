@@ -376,7 +376,7 @@ main {
 }
 @media (min-width: 900px) {
   .hero-foot {
-    grid-template-columns: 1.2fr 1fr auto;
+    grid-template-columns: 1fr auto;
   }
 }
 .hero-role {
@@ -414,57 +414,52 @@ main {
 }
 
 /* ── Process (Idea → Launch) ────────────────────────────── */
-/* Static (no JS, reduced motion, or before scripts run): the steps as a list beside a still of
-   the finished browser window, rendered in Blender. */
+/* Static (no JS, reduced motion, or before scripts run): just the section, the heading over the
+   four steps. The other layers (sketch, layout, code) only show with motion. */
 .process {
+  --pencil: #9fb0ff;
+  --redline: #ff5a5f;
   padding-block: clamp(5rem, 12vw, 10rem);
 }
-.process-pin {
-  display: grid;
-  gap: 2.5rem;
+:root[data-theme='light'] .process {
+  --pencil: #3b4f9a;
+  --redline: #e5484d;
 }
-@media (min-width: 900px) {
-  .process-pin {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    column-gap: clamp(2rem, 6vw, 6rem);
-  }
-  .process-head {
-    grid-column: 1 / -1;
-  }
-  .process-stage {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  .process-track {
-    grid-column: 1;
-    grid-row: 2;
-  }
-}
-.process-stage {
-  position: relative;
-  width: 100%;
-  max-width: 36rem;
+.process-build {
+  max-width: 1600px;
   margin-inline: auto;
 }
-.process-stage canvas,
-.process-words,
-.process-spot,
-.process-labels,
-.process-progress {
+.process-layer {
+  padding-inline: var(--gutter);
+}
+.process-code,
+.process-structure,
+.process-sketch,
+.process-sweep {
   display: none;
 }
-.process-still {
-  width: 100%;
-  height: auto;
+.process-head {
+  margin-bottom: clamp(2.5rem, 6vw, 4rem);
+}
+.process-title {
+  margin-top: 0.5rem;
 }
 .process-track {
   list-style: none;
   margin: 0;
-  padding: 0 var(--gutter);
+  padding: 0;
   display: grid;
-  gap: 1.5rem;
-  align-content: start;
+  gap: 2rem clamp(1.25rem, 2.5vw, 2.5rem);
+}
+@media (min-width: 700px) {
+  .process-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1000px) {
+  .process-track {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .process-panel {
   border-top: 1px solid var(--line);
@@ -473,293 +468,239 @@ main {
 .process-index {
   font-size: 0.8rem;
   color: var(--accent);
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.6rem;
 }
 .process-panel h3 {
   font-family: var(--display);
-  font-size: 1.5rem;
+  font-size: clamp(1.5rem, 2.4vw, 2.25rem);
   font-weight: 650;
-  line-height: 1.1;
-  margin-bottom: 0.4rem;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.5rem;
 }
 .process-body {
   color: var(--ink-soft);
-  max-width: 42ch;
+  max-width: 38ch;
 }
 
-/* Motion: one pinned screen on the paint field, a scene per step. Behind, the step's name, huge,
-   in a reel that slides sideways from one to the next; in the middle, the browser window
-   (gl/browser.ts), placed by an invisible box, the stage spot; the copy small, bottom left. */
+/* Motion: one pinned screen. The four layers stack in the same place, each laid out like the real
+   one; scenes/process.ts clips them so a sweep hands one to the next. */
 .js-motion .process {
   padding-block: 0;
 }
 .js-motion .process-pin {
-  --head-top: calc(var(--header-h) + clamp(0.5rem, 2svh, 1.5rem));
-  --foot: clamp(1.25rem, 4svh, 2.5rem);
-  display: block;
   position: relative;
   height: 100vh;
   height: 100svh;
   overflow: hidden;
 }
-.js-motion .process-words {
-  display: block;
+.js-motion .process-build {
+  position: relative;
+  height: 100%;
+}
+.js-motion .process-layer {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.js-motion .process-reel {
   display: flex;
-  width: 400%;
-  height: 100%;
-  will-change: transform;
-}
-.js-motion .process-word {
-  flex: 0 0 25%;
-  display: grid;
-  place-items: center;
-  font-family: var(--display);
-  font-weight: 800;
-  font-size: clamp(5rem, min(24vw, 42svh), 26rem);
-  letter-spacing: -0.045em;
-  line-height: 0.8;
-  /* A faint solid fill, not an outline: the variable font's glyphs are built from overlapping
-     contours, and a stroke draws every overlap. */
-  color: color-mix(in oklab, var(--ink) 7%, transparent);
-  will-change: transform, opacity;
+  flex-direction: column;
+  padding-top: calc(var(--header-h) + clamp(1rem, 5svh, 3.5rem));
+  padding-bottom: clamp(1.5rem, 7svh, 4.5rem);
 }
 .js-motion .process-head {
-  position: absolute;
-  top: var(--head-top);
-  left: 0;
-  right: 0;
-  z-index: 3;
-  pointer-events: none;
+  margin-bottom: 1.5rem;
 }
-.js-motion .process-head .h-section {
-  font-size: clamp(1.5rem, min(3.2vw, 5.5svh), 3rem);
-  margin-top: 0.4rem;
-}
-.js-motion .process-stage {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  max-width: none;
-  margin: 0;
-}
-.js-motion .process-stage.is-3d canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.js-motion .process-stage.is-3d .process-still {
-  display: none;
-}
-.js-motion .process-spot,
-.js-motion .process-still {
-  display: block;
-  position: absolute;
-  left: calc(50% - min(54vw, 64svh * 1.35, 62rem) / 2);
-  width: min(54vw, 64svh * 1.35, 62rem);
-  top: calc(52svh - min(54vw, 64svh * 1.35, 62rem) / 1.35 / 2);
-  height: calc(min(54vw, 64svh * 1.35, 62rem) / 1.35);
-}
-.js-motion .process-spot {
-  visibility: hidden;
-  pointer-events: none;
-}
-.js-motion .process-still {
-  object-fit: contain;
-}
-/* The live site in the window: a 1440 × 855 page, mapped onto the window's page area. Its bottom
-   corners round like the window's (0.13 of 3.2 units). */
-.process-device {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-.process-device[hidden] {
-  display: none;
-}
-.process-screen {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1440px;
-  height: 855px;
-  transform-origin: 0 0;
-  overflow: hidden;
-  border-radius: 0 0 58px 58px;
-  background: var(--bg);
-  will-change: transform, opacity;
-}
-.process-screen iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  pointer-events: none;
-}
-.process-device.is-live .process-screen iframe {
-  pointer-events: auto;
-}
-.process-try {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: end center;
-  padding-bottom: 60px;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.process-try span {
-  padding: 18px 34px;
-  border-radius: 999px;
-  font-size: 30px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-  background: var(--accent);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
-  transition: transform 0.2s ease;
-}
-.process-try:hover span,
-.process-try:focus-visible span {
-  transform: scale(1.06);
-}
-.process-device.is-live .process-try {
-  display: none;
-}
-.process-done {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 0.45rem 0.9rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-  background: var(--accent);
-  border: 0;
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-/* The cut-away's labels, pinned to the layers (positioned by scenes/process.ts). */
-.js-motion .process-labels {
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-.js-motion .process-label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--ink);
-  opacity: 0;
-  visibility: hidden;
-  will-change: transform, opacity;
-}
-.js-motion .process-label::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: calc(100% + 0.5rem);
-  width: 2rem;
-  border-top: 1px solid var(--accent);
-}
-.js-motion .process-label.is-left::before {
-  right: auto;
-  left: calc(100% + 0.5rem);
+.js-motion .process-title {
+  font-size: clamp(2.6rem, min(9.5vw, 17svh), 10rem);
+  max-width: 11ch;
 }
 .js-motion .process-track {
-  position: absolute;
-  z-index: 2;
-  left: var(--gutter);
-  bottom: var(--foot);
-  width: min(26rem, calc(100vw - 2 * var(--gutter)));
-  padding: 0;
-  display: grid;
-  gap: 0;
+  margin-top: auto;
 }
-.js-motion .process-panel {
-  grid-area: 1 / 1;
-  border-top: 0;
-  padding-top: 0;
-  will-change: transform, opacity;
-}
-/* The giant word names the step; the panel keeps its heading for screen readers. */
-.js-motion .process-panel h3 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.js-motion .process-body {
-  font-size: clamp(0.9rem, min(1.15vw, 2.1svh), 1.05rem);
-}
-.js-motion .process-progress {
-  position: absolute;
-  z-index: 2;
-  right: var(--gutter);
-  bottom: var(--foot);
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  font-size: 0.75rem;
+.js-motion .process-real .process-panel:not([aria-current]) .process-index {
   color: var(--ink-soft);
 }
-.js-motion .process-progress i {
-  display: block;
-  width: clamp(4rem, 12vw, 10rem);
-  height: 2px;
-  background: var(--line);
+.js-motion .process-real .process-index {
+  transition: color 0.3s;
 }
-.js-motion .process-progress b {
-  display: block;
-  height: 100%;
+
+/* The source. */
+.js-motion .process-code {
+  display: flex;
+}
+.process-src {
+  font-family: var(--mono);
+  font-size: clamp(0.62rem, 0.85vw, 0.8rem);
+  line-height: 1.75;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.process-src-in {
+  padding-left: 2ch;
+}
+.process-src i,
+.process-src em,
+.process-src s,
+.process-src u {
+  font-style: normal;
+  text-decoration: none;
+}
+.process-src i {
+  color: color-mix(in oklab, var(--ink) 40%, transparent);
+}
+.process-src b {
+  font-weight: 500;
+  color: var(--accent);
+}
+.process-src em {
+  color: var(--pencil);
+}
+.process-src s,
+.process-src u {
+  color: var(--ink-soft);
+}
+.process-src-title {
+  font-size: clamp(1.1rem, min(3.4vw, 6svh), 3.4rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-top: 0.5rem;
+  max-width: 24ch;
+}
+.process-caret {
+  display: inline-block;
+  width: 0.55ch;
+  height: 1em;
+  margin-left: 0.15ch;
+  vertical-align: -0.12em;
   background: var(--accent);
-  transform-origin: left;
-  transform: scaleX(0);
+  animation: process-blink 1s steps(1) infinite;
 }
-/* Portrait and narrow: the window takes the width, a little higher; the copy below it. */
-@media (max-aspect-ratio: 1/1), (max-width: 760px) {
-  .js-motion .process-spot,
-  .js-motion .process-still {
-    --sw: calc(100vw - 2 * var(--gutter));
-    left: var(--gutter);
-    width: var(--sw);
-    top: calc(44svh - var(--sw) / 1.35 / 2);
-    height: calc(var(--sw) / 1.35);
+@keyframes process-blink {
+  50% {
+    opacity: 0;
   }
-  .js-motion .process-word {
-    font-size: clamp(4rem, 30vw, 12rem);
-  }
+}
+.process-code .process-panel {
+  border-top-style: dashed;
+}
+
+/* The layout and the sketch: SVG over the whole build, drawn in its pixels. */
+.js-motion .process-structure,
+.js-motion .process-sketch {
+  display: block;
+}
+.process-structure svg,
+.process-sketch svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.process-grid rect {
+  fill: color-mix(in oklab, var(--accent) 4%, transparent);
+}
+.process-bars rect {
+  fill: color-mix(in oklab, var(--ink) 11%, transparent);
+}
+.process-boxes rect {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.process-redlines line {
+  stroke: var(--redline);
+  stroke-width: 1;
+}
+.process-tags {
+  position: absolute;
+  inset: 0;
+}
+.process-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.62rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--bg);
+}
+.process-measure {
+  background: var(--redline);
+  color: #fff;
+}
+.process-take {
+  display: none;
+}
+.process-take.is-on {
+  display: inline;
+}
+.process-take path {
+  fill: none;
+  stroke: var(--pencil);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+/* The build line. */
+.js-motion .process-sweep {
+  display: block;
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 24px 2px color-mix(in oklab, var(--accent) 60%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.process-sweep span {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--bg);
+}
+.process-sweep.is-flip span {
+  left: auto;
+  right: 12px;
+}
+
+/* Small screens: the steps two by two, smaller. Short ones lose the step copy. */
+@media (max-width: 999px) {
   .js-motion .process-track {
-    bottom: calc(var(--foot) + 2rem);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 1rem;
   }
-  .js-motion .process-progress {
-    left: var(--gutter);
-    right: auto;
-  }
-}
-/* Short landscape: a smaller window, the copy smaller. */
-@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
   .js-motion .process-body {
     font-size: 0.8rem;
+    line-height: 1.45;
+  }
+  .js-motion .process-panel {
+    padding-top: 0.9rem;
+  }
+  .process-src {
+    font-size: 0.56rem;
+  }
+}
+@media (max-height: 560px) {
+  .js-motion .process-body,
+  .js-motion .process-src-in:last-of-type {
+    display: none;
   }
 }
 
