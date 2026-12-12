@@ -9,6 +9,32 @@ const MOVE = 0.95
 // the brand's own (null).
 const HUES: (number | null)[] = [222, 160, 280, null]
 const clamp = gsap.utils.clamp
+// The page in the window, in CSS px (the window's page is 3.2 × 1.9 units).
+const SCREEN = { w: 1440, h: 855 }
+
+type Pt = { x: number; y: number }
+/** The CSS matrix3d that maps a w × h box onto four corners (tl, tr, br, bl): a homography. */
+function quad(w: number, h: number, [p0, p1, p2, p3]: Pt[]) {
+  const dx1 = p1.x - p2.x
+  const dx2 = p3.x - p2.x
+  const dx3 = p0.x - p1.x + p2.x - p3.x
+  const dy1 = p1.y - p2.y
+  const dy2 = p3.y - p2.y
+  const dy3 = p0.y - p1.y + p2.y - p3.y
+  let g = 0
+  let hh = 0
+  if (Math.abs(dx3) > 1e-6 || Math.abs(dy3) > 1e-6) {
+    const det = dx1 * dy2 - dx2 * dy1 || 1e-6
+    g = (dx3 * dy2 - dx2 * dy3) / det
+    hh = (dx1 * dy3 - dx3 * dy1) / det
+  }
+  const a = p1.x - p0.x + g * p1.x
+  const b = p3.x - p0.x + hh * p3.x
+  const d = p1.y - p0.y + g * p1.y
+  const e = p3.y - p0.y + hh * p3.y
+  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, hh / h, 0, 0, 1, 0, p0.x, p0.y, 0, 1]
+  return `matrix3d(${m.map((n) => +n.toFixed(8)).join(',')})`
+}
 const ease = (t: number) => t * t * (3 - 2 * t)
 
 /**
@@ -30,6 +56,13 @@ export const process: Scene = (root, c) => {
   const panels = gsap.utils.toArray<HTMLElement>('[data-step]', root)
   const words = gsap.utils.toArray<HTMLElement>('.process-word', root)
   const labels = gsap.utils.toArray<HTMLElement>('[data-label]', root)
+  const device = root.querySelector<HTMLElement>('[data-device]')
+  const screen = root.querySelector<HTMLElement>('[data-screen]')
+  const frame = root.querySelector<HTMLIFrameElement>('[data-device-frame]')
+  const tryIt = root.querySelector<HTMLButtonElement>('[data-try]')
+  const done = root.querySelector<HTMLButtonElement>('[data-done]')
+  // Inside the window, the site doesn't go live in its own window (that way lies the Matrix).
+  const embedded = window.self !== window.top
   if (!pin || !panels.length) return
 
   // Reduced motion and no-JS get the static list beside the Blender still (CSS).
@@ -133,6 +166,24 @@ export const process: Scene = (root, c) => {
   }
   window.addEventListener('pointermove', onPointer, { passive: true })
 
+  // The live site: click the screen to use it; Done (or scrolling away) hands the scroll back.
+  let live = false
+  const setLive = (on: boolean) => {
+    live = on
+    device?.classList.toggle('is-live', on)
+    if (done) done.hidden = !on
+    if (frame) frame.tabIndex = on ? 0 : -1
+    if (on) frame?.focus()
+  }
+  const onTry = () => setLive(true)
+  const onDone = () => setLive(false)
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && live) setLive(false)
+  }
+  tryIt?.addEventListener('click', onTry)
+  done?.addEventListener('click', onDone)
+  window.addEventListener('keydown', onKey)
+
   let shown = -1
   const tick = () => {
     // Read the trigger's state rather than trusting its toggle alone: a reload that restores the
@@ -193,6 +244,25 @@ export const process: Scene = (root, c) => {
       })
     })
 
+    // The window's page: the live site mapped onto it, once it's real.
+    const on = browser?.screen.on ?? 0
+    if (device && screen && !embedded) {
+      if (p > 2.3 && frame && !frame.src) frame.src = '/?embed'
+      const corners = browser?.screen.corners ?? []
+      const showing = on > 0.01 && corners.length === 4
+      device.hidden = !showing
+      if (showing) {
+        screen.style.transform = quad(SCREEN.w, SCREEN.h, corners)
+        screen.style.opacity = String(on)
+        if (done && live) {
+          const right = Math.max(corners[1].x, corners[2].x)
+          const top = Math.min(corners[0].y, corners[1].y)
+          gsap.set(done, { x: right - done.offsetWidth, y: top - done.offsetHeight - 12 })
+        }
+      }
+      if (live && (!showing || on < 0.95)) setLive(false)
+    }
+
     const step = Math.round(p)
     if (inSection) tintField(HUES[step])
     if (step !== shown) {
@@ -208,6 +278,11 @@ export const process: Scene = (root, c) => {
     dead = true
     gsap.ticker.remove(tick)
     window.removeEventListener('pointermove', onPointer)
+    window.removeEventListener('keydown', onKey)
+    tryIt?.removeEventListener('click', onTry)
+    done?.removeEventListener('click', onDone)
+    setLive(false)
+    if (device) device.hidden = true
     load.kill()
     visibility.kill()
     presence.kill()

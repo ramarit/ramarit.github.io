@@ -30,6 +30,16 @@ const LABELS = { nav: 'Navigation', headline: 'Headline', image: 'Reel', card3: 
       <Image class="process-still" src={still} alt="" widths={[600, 1200]} sizes="(min-width: 1000px) 50vw, 90vw" loading="lazy" decoding="async" />
     </div>
     <div class="process-spot" data-spot="stage" aria-hidden="true"></div>
+    <!-- The window's page on the last step: the site itself, live, laid over the 3D window
+         (scenes/process.ts maps it onto the page's corners). Click to use it; Done gives the
+         scroll back. -->
+    <div class="process-device" data-device hidden>
+      <div class="process-screen" data-screen>
+        <iframe data-device-frame title="This site, live inside itself" tabindex="-1"></iframe>
+        <button class="process-try" type="button" data-try><span class="mono">Click to try it</span></button>
+      </div>
+      <button class="process-done mono" type="button" data-done hidden>Done</button>
+    </div>
     <div class="process-labels" aria-hidden="true">
       {Object.entries(LABELS).map(([part, text], i) => (
         <span class="process-label mono" data-label={part}>

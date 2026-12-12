@@ -31,6 +31,9 @@ export type BrowserStage = {
   pointer: { x: number; y: number }
   /** Where each labelled layer is, in CSS px from the stage's top left. */
   anchors: Record<string, { x: number; y: number }>
+  /** The window's page on the last step (below its chrome): its corners (top left, top right,
+   *  bottom right, bottom left) in CSS px from the stage's top left, and how far it's live, 0…1. */
+  screen: { corners: { x: number; y: number }[]; on: number }
   setActive: (on: boolean) => void
   destroy: () => void
 }
@@ -73,8 +76,6 @@ uniform sampler2D uMatcap;  // R diffuse, G glossy, B satin: studio light render
 uniform sampler2D uCodeMap; // the editor, typed out (the window's face only)
 uniform sampler2D uSiteMap; // real browser chrome (the window's face only; its page is uPageMap)
 uniform sampler2D uPageMap; // this section, drawn as a page: heading, the giant word, the copy
-uniform sampler2D uFeedback; // the last frame of this canvas: the scene, browser and all
-uniform float uDeep;        // 0 → 1: the page shows the scene inside itself
 uniform float uSite;        // 1 on the window
 uniform vec3 uColor;
 uniform vec3 uPaper;        // the page
@@ -112,16 +113,10 @@ void main() {
   // The face of the window is a screen: once real, it shows the site, lit from inside.
   vec2 uv = vLocal.xy / max(uHalf, vec2(0.01)) * 0.5 + 0.5;
   float face = step(0.5, vObjNormal.z);
-  // Below the chrome, the page: this very section, and in it the scene with this browser in it,
-  // and in that one the scene again… one level deeper every frame.
+  // Below the chrome, the page: this very section.
   vec3 screen = texture2D(uSiteMap, uv).rgb;
   float bar = 1.0 - ${(150 / 1100).toFixed(4)};
-  if (uv.y < bar) {
-    vec2 pv = vec2(uv.x, uv.y / bar);
-    vec3 page = texture2D(uPageMap, pv).rgb;
-    vec4 inner = texture2D(uFeedback, pv); // premultiplied
-    screen = page * (1.0 - inner.a * uDeep) + inner.rgb * uDeep;
-  }
+  if (uv.y < bar) screen = texture2D(uPageMap, vec2(uv.x, uv.y / bar)).rgb;
   screen = screen * 0.97 + spec * 0.12;
 
   // Every earlier stage is a drawing *of that render*: how far each pixel of it is from the
@@ -636,16 +631,6 @@ export async function createBrowserStage(
     pageTex.needsUpdate = true
   }
 
-  // ── The feedback: each frame, what this canvas just drew, for the page in the window ──
-  const feedback = new Texture(gl, {
-    generateMipmaps: false,
-    minFilter: gl.LINEAR,
-    magFilter: gl.LINEAR,
-    wrapS: gl.CLAMP_TO_EDGE,
-    wrapT: gl.CLAMP_TO_EDGE,
-    width: 1,
-    height: 1,
-  })
 
   // ── The editor: a canvas texture, redrawn only when what it shows changes ──
   const codeCanvas = document.createElement('canvas')
@@ -732,6 +717,7 @@ export async function createBrowserStage(
   shadow.position.set(0, -1.32, 0)
   shadow.setParent(rig)
 
+
   const lineProgram = () =>
     new Program(gl, {
       vertex: lineVertex,
@@ -761,6 +747,10 @@ export async function createBrowserStage(
   })
   guides.setParent(model)
 
+  // The window's page (below its 0.3 of toolbar), for the live site on the last step.
+  let windowNode: Transform | null = null
+  const screenCorners: Vec3[] = []
+
   // ── Parts ──
   type Part = { name: string; node: Transform; home: Vec3; solid: Program; line: Program; order: number }
   const parts: Part[] = []
@@ -774,6 +764,17 @@ export async function createBrowserStage(
     const geometry = meshes[0].geometry
     if (!geometry.bounds) geometry.computeBoundingBox()
     const b = geometry.bounds
+    if (name === 'window') {
+      windowNode = node
+      const z = b.max.z + 0.002
+      const top = b.max.y - 0.3
+      screenCorners.push(
+        new Vec3(b.min.x, top, z),
+        new Vec3(b.max.x, top, z),
+        new Vec3(b.max.x, b.min.y, z),
+        new Vec3(b.min.x, b.min.y, z),
+      )
+    }
     const solid = new Program(gl, {
       vertex: solidVertex,
       fragment: solidFragment,
@@ -784,8 +785,6 @@ export async function createBrowserStage(
         uCodeMap: { value: codeTex },
         uSiteMap: { value: siteTex },
         uPageMap: { value: pageTex },
-        uFeedback: { value: feedback },
-        uDeep: { value: 0 },
         uSite: { value: name === 'window' ? 1 : 0 },
         uColor: { value: P.parts[name] ?? P.raised },
         uPaper: { value: new Vec3() },
@@ -819,6 +818,7 @@ export async function createBrowserStage(
     theme: 'dark',
     pointer: { x: 0, y: 0 },
     anchors: {},
+    screen: { corners: [], on: 0 },
     setActive: (on) => (active = on),
     destroy,
   }
@@ -868,8 +868,8 @@ export async function createBrowserStage(
 
     // The render converges out of noise.
     const render = clamp01((m3 - 0.45) / 0.4)
-    // Once real, the page in the window fills with the scene itself.
-    const deep = smooth(0.75, 1, m3)
+    // Once real and settled, the window's page is handed to the live site.
+    const on = smooth(0.9, 1, m3)
     // On twos until the render lands: the clock (and so every pose and the boil) steps at 12 fps.
     const hand = render < 0.5
     const time = hand ? Math.floor(now * 12) / 12 : now
@@ -1002,14 +1002,19 @@ export async function createBrowserStage(
       state.anchors[part.name] = { x: (at.x * 0.5 + 0.5) * size[0], y: (0.5 - at.y * 0.5) * size[1] }
     }
 
-    drawPage()
-    for (const part of parts) part.solid.uniforms.uDeep.value = deep
-    renderer.render({ scene, camera })
-    // Keep this frame for the next one's page. Only while the page in the window is showing.
-    if (deep > 0) {
-      feedback.bind()
-      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, 0)
+    // The window's page, for the page to lay the live site over.
+    const sn = windowNode
+    if (sn && on > 0) {
+      state.screen.corners = screenCorners.map((c) => {
+        at.copy(c).applyMatrix4(sn.worldMatrix)
+        camera.project(at)
+        return { x: (at.x * 0.5 + 0.5) * size[0], y: (0.5 - at.y * 0.5) * size[1] }
+      })
     }
+    state.screen.on = on
+
+    drawPage()
+    renderer.render({ scene, camera })
   }
   raf = requestAnimationFrame(frame)
 
