@@ -5,6 +5,8 @@ import WorkCard from './WorkCard.astro'
 
 <section id="work" class="work" data-section="work" data-gl="work">
   <div class="work-pin" data-work-pin>
+    <!-- Arriving from Process, this whole frame lands as the top sheet of its stack. -->
+    <div class="work-frame" data-work-frame>
     <div class="wrap work-head">
       <div>
         <p class="eyebrow">Selected work</p>
@@ -14,6 +16,7 @@ import WorkCard from './WorkCard.astro'
     </div>
     <div class="work-track wrap" data-work-track>
       {projects.map((p, i) => <WorkCard project={p} index={i} />)}
+    </div>
     </div>
   </div>
 </section>

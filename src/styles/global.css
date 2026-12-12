@@ -435,7 +435,6 @@ main {
 .process-code,
 .process-structure,
 .process-sketch,
-.process-next,
 .process-sweep {
   display: none;
 }
@@ -586,17 +585,11 @@ main {
 
 /* The layout and the sketch: SVG over the whole build, drawn in its pixels. */
 .js-motion .process-structure,
-.js-motion .process-sketch,
-.js-motion .process-next {
+.js-motion .process-sketch {
   display: block;
 }
-/* It lies over Work as Work rises into it: clicks go through. */
-.js-motion .process-next {
-  pointer-events: none;
-}
 .process-structure svg,
-.process-sketch svg,
-.process-next svg {
+.process-sketch svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -767,21 +760,14 @@ main {
 }
 
 /* The payoff: the built layers lift apart into a tilted stack of sheets, each labelled. */
-.js-motion .process {
-  position: relative;
-  z-index: 2;
-}
-.js-motion .process-build {
-  perspective: 2400px;
-  perspective-origin: 50% 40%;
-}
 .js-motion .process-layer {
   transform-origin: 50% 55%;
 }
 .process-sheet-label {
   display: none;
 }
-.js-motion .process-build.is-open .process-layer {
+.js-motion .process-build.is-open .process-layer,
+.js-motion .work-frame.is-sheet {
   background: color-mix(in oklab, var(--bg) calc(var(--sheet, 0) * 52%), transparent);
   outline: 1px solid color-mix(in oklab, var(--ink) calc(var(--sheet, 0) * 22%), transparent);
   border-radius: calc(var(--sheet, 0) * 14px);
@@ -797,6 +783,11 @@ main {
   text-transform: uppercase;
   color: var(--accent);
   opacity: 0;
+}
+
+/* Work, landing on the stack, is the sheet you read: solid. */
+.js-motion .work-frame.is-sheet {
+  background: color-mix(in oklab, var(--bg) calc(var(--sheet, 0) * 94%), transparent);
 }
 
 /* The caption: what you're looking at, through every stage, where the eyebrow sits. */
@@ -967,7 +958,18 @@ main {
   }
 }
 
+/* Pins and the Process→Work landing move things under the reader on purpose; the browser's
+   scroll anchoring would "correct" for them and jump the page. */
+html.js-motion {
+  overflow-anchor: none;
+}
+
 /* ── Work ───────────────────────────────────────────────── */
+/* Over Process's stack while it lands on it. */
+.js-motion .work {
+  position: relative;
+  z-index: 3;
+}
 .work {
   padding-block: clamp(4rem, 10vw, 8rem);
 }
@@ -995,6 +997,12 @@ main {
     flex-direction: column;
     padding-block: calc(var(--header-h) + 0.5rem) clamp(1.25rem, 4vh, 3rem);
     overflow: hidden;
+  }
+  .js-motion .work .work-frame {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .js-motion .work .work-head {
     flex: none;

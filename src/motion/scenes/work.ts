@@ -51,7 +51,11 @@ function assemble(root: HTMLElement, cards: HTMLElement[], pin?: ScrollTrigger) 
       field.setTargets(cards)
       bound = field
     }
-    const amount = enter * (1 - leave)
+    // Landing from Process's stack (Process sets data-landed, 0→1): the dots wait until the
+    // stack has folded flat into Work.
+    const landing = root.dataset.landed
+    const landed = landing == null ? 1 : gsap.utils.clamp(0, 1, (parseFloat(landing) - 0.92) / 0.08)
+    const amount = enter * (1 - leave) * landed
     if (field) field.state.assemble = amount
 
     // Each card develops as it reaches the reading area, and never before the dots land.
