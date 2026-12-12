@@ -97,14 +97,16 @@ void main() {
   // Paint drains from open space and gathers around the targets.
   float near = 1.0 - smoothstep(0.0, 0.22, dRect);
 
-  // Brush trail: each point pushes and inks the paint around it.
+  // Brush trail: each point pushes and inks the paint around it. While the dots build a section
+  // (Work), the brush all but lets go: through the dot screen it read as an x-ray under the cards.
+  float brush = 1.0 - smoothstep(0.0, 0.6, uAssemble) * 0.94;
   vec2 warp = vec2(0.0);
   float ink = 0.0;
   for (int i = 0; i < ${TRAIL}; i++) {
     vec2 tp = (uTrail[i].xy - 0.5) * vec2(aspect, 1.0);
     float s = uTrail[i].z;
     vec2 d = q - tp;
-    float f = s * exp(-dot(d, d) * 26.0);
+    float f = s * brush * exp(-dot(d, d) * 26.0);
     ink += f;
     warp += d * f * 0.9;
   }
