@@ -71,7 +71,10 @@ const solidFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D uMatcap;  // R diffuse, G glossy, B satin: studio light rendered in Blender
 uniform sampler2D uCodeMap; // the editor, typed out (the window's face only)
-uniform sampler2D uSiteMap; // the site in real browser chrome (the window's face only)
+uniform sampler2D uSiteMap; // real browser chrome (the window's face only; its page is uPageMap)
+uniform sampler2D uPageMap; // this section, drawn as a page: heading, the giant word, the copy
+uniform sampler2D uFeedback; // the last frame of this canvas: the scene, browser and all
+uniform float uDeep;        // 0 → 1: the page shows the scene inside itself
 uniform float uSite;        // 1 on the window
 uniform vec3 uColor;
 uniform vec3 uPaper;        // the page
@@ -109,7 +112,17 @@ void main() {
   // The face of the window is a screen: once real, it shows the site, lit from inside.
   vec2 uv = vLocal.xy / max(uHalf, vec2(0.01)) * 0.5 + 0.5;
   float face = step(0.5, vObjNormal.z);
-  vec3 screen = texture2D(uSiteMap, uv).rgb * 0.97 + spec * 0.12;
+  // Below the chrome, the page: this very section, and in it the scene with this browser in it,
+  // and in that one the scene again… one level deeper every frame.
+  vec3 screen = texture2D(uSiteMap, uv).rgb;
+  float bar = 1.0 - ${(150 / 1100).toFixed(4)};
+  if (uv.y < bar) {
+    vec2 pv = vec2(uv.x, uv.y / bar);
+    vec3 page = texture2D(uPageMap, pv).rgb;
+    vec4 inner = texture2D(uFeedback, pv); // premultiplied
+    screen = page * (1.0 - inner.a * uDeep) + inner.rgb * uDeep;
+  }
+  screen = screen * 0.97 + spec * 0.12;
 
   // Every earlier stage is a drawing *of that render*: how far each pixel of it is from the
   // paper is how much pencil goes down there.
@@ -436,8 +449,9 @@ const STAGE = { w: 3.5, h: 2.6 }
 
 export async function createBrowserStage(
   canvas: HTMLCanvasElement,
-  urls: { model: string; matcap: string; site: string },
+  urls: { model: string; matcap: string },
   spots: { stage: HTMLElement },
+  page: { eyebrow: string; heading: string; word: string; body: string },
 ): Promise<BrowserStage | null> {
   // A canvas keeps one context for life, so every stage gets its own: two stages (one being torn
   // down while the next loads) must never share a context the first one is about to lose.
@@ -475,11 +489,10 @@ export async function createBrowserStage(
     return img.decode().then(() => img)
   }
   let gltf: Awaited<ReturnType<typeof GLTFLoader.load>>
-  let shot: HTMLImageElement
   const matcap = new Texture(gl, { generateMipmaps: false })
   try {
     let mc: HTMLImageElement
-    ;[gltf, mc, shot] = await Promise.all([GLTFLoader.load(gl, urls.model), load(urls.matcap), load(urls.site)])
+    ;[gltf, mc] = await Promise.all([GLTFLoader.load(gl, urls.model), load(urls.matcap)])
     matcap.image = mc
   } catch {
     return null
@@ -488,7 +501,7 @@ export async function createBrowserStage(
   const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace'
   const sans = getComputedStyle(document.documentElement).getPropertyValue('--body').trim() || 'system-ui, sans-serif'
 
-  // ── The window's face, real: browser chrome around a screenshot of the site ──
+  // ── The window's face, real: browser chrome around the page (drawn below, and live) ──
   // (3.2 × 2.2 world units at 500 px per unit; the toolbar is the top 0.3.)
   const siteCanvas = document.createElement('canvas')
   siteCanvas.width = 1600
@@ -561,14 +574,78 @@ export async function createBrowserStage(
     ctx.font = `400 24px ${sans}`
     ctx.fillStyle = '#26262b'
     ctx.fillText('ryanamarit.com', 296, 120)
-    // The page: the screenshot, covering the rest.
-    const ph = siteCanvas.height - BAR
-    const scale = Math.max(W / shot.naturalWidth, ph / shot.naturalHeight)
-    const sw = W / scale
-    const sh = ph / scale
-    ctx.drawImage(shot, 0, 0, sw, sh, 0, BAR, W, ph)
   }
   const siteTex = new Texture(gl, { image: siteCanvas, generateMipmaps: true, flipY: true })
+
+  // ── The page in the window: this section, as the page lays it out, in the current theme ──
+  const display = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || sans
+  const pageCanvas = document.createElement('canvas')
+  pageCanvas.width = 1600
+  pageCanvas.height = 950
+  const pageTex = new Texture(gl, { image: pageCanvas, generateMipmaps: true, flipY: true })
+  let pageKey = ''
+  const drawPage = () => {
+    const key = `${P === PALETTES.dark}|${size[0]}x${size[1]}`
+    if (key === pageKey) return
+    pageKey = key
+    const ctx = pageCanvas.getContext('2d')!
+    const W = pageCanvas.width
+    const H = pageCanvas.height
+    const k = W / Math.max(1, size[0]) // page px per CSS px, so it's laid out like the real one
+    ctx.fillStyle = rgb(P.paper)
+    ctx.fillRect(0, 0, W, H)
+    // The giant word, faint, in the middle.
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = `800 ${Math.min(W * 0.24, H * 0.42 * (W / H) * (size[1] / Math.max(1, size[0])) * 1.6)}px ${display}`
+    ctx.fillStyle = rgb(P.ink, 0.07)
+    ctx.fillText(page.word, W / 2, H * 0.52)
+    // Header: the eyebrow and the heading, top left.
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    const left = 52 * k
+    ctx.fillStyle = rgb(P.accent)
+    ctx.fillRect(left, 88 * k, 9 * k, 9 * k)
+    ctx.font = `500 ${13 * k}px ${mono}`
+    ctx.fillStyle = rgb(P.soft)
+    ctx.fillText(page.eyebrow.toUpperCase().split('').join(String.fromCharCode(8202)), left + 18 * k, 98 * k)
+    ctx.font = `700 ${34 * k}px ${display}`
+    ctx.fillStyle = rgb(P.ink)
+    ctx.fillText(page.heading, left, 145 * k)
+    // The copy, bottom left, and the progress, bottom right.
+    ctx.font = `400 ${14 * k}px ${mono}`
+    ctx.fillStyle = rgb(P.accent)
+    ctx.fillText('04 / 04', left, H - 88 * k)
+    ctx.font = `400 ${15 * k}px ${sans}`
+    ctx.fillStyle = rgb(P.soft)
+    const words = page.body.split(' ')
+    let line = ''
+    let y = H - 58 * k
+    for (const w of words) {
+      const next = line ? `${line} ${w}` : w
+      if (ctx.measureText(next).width > 380 * k && line) {
+        ctx.fillText(line, left, y)
+        line = w
+        y += 24 * k
+      } else line = next
+    }
+    ctx.fillText(line, left, y)
+    ctx.fillStyle = rgb(P.accent)
+    ctx.fillRect(W - 220 * k, H - 44 * k, 160 * k, 2 * k)
+    pageTex.image = pageCanvas
+    pageTex.needsUpdate = true
+  }
+
+  // ── The feedback: each frame, what this canvas just drew, for the page in the window ──
+  const feedback = new Texture(gl, {
+    generateMipmaps: false,
+    minFilter: gl.LINEAR,
+    magFilter: gl.LINEAR,
+    wrapS: gl.CLAMP_TO_EDGE,
+    wrapT: gl.CLAMP_TO_EDGE,
+    width: 1,
+    height: 1,
+  })
 
   // ── The editor: a canvas texture, redrawn only when what it shows changes ──
   const codeCanvas = document.createElement('canvas')
@@ -706,6 +783,9 @@ export async function createBrowserStage(
         uMatcap: { value: matcap },
         uCodeMap: { value: codeTex },
         uSiteMap: { value: siteTex },
+        uPageMap: { value: pageTex },
+        uFeedback: { value: feedback },
+        uDeep: { value: 0 },
         uSite: { value: name === 'window' ? 1 : 0 },
         uColor: { value: P.parts[name] ?? P.raised },
         uPaper: { value: new Vec3() },
@@ -788,6 +868,8 @@ export async function createBrowserStage(
 
     // The render converges out of noise.
     const render = clamp01((m3 - 0.45) / 0.4)
+    // Once real, the page in the window fills with the scene itself.
+    const deep = smooth(0.75, 1, m3)
     // On twos until the render lands: the clock (and so every pose and the boil) steps at 12 fps.
     const hand = render < 0.5
     const time = hand ? Math.floor(now * 12) / 12 : now
@@ -920,7 +1002,14 @@ export async function createBrowserStage(
       state.anchors[part.name] = { x: (at.x * 0.5 + 0.5) * size[0], y: (0.5 - at.y * 0.5) * size[1] }
     }
 
+    drawPage()
+    for (const part of parts) part.solid.uniforms.uDeep.value = deep
     renderer.render({ scene, camera })
+    // Keep this frame for the next one's page. Only while the page in the window is showing.
+    if (deep > 0) {
+      feedback.bind()
+      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, 0)
+    }
   }
   raf = requestAnimationFrame(frame)
 

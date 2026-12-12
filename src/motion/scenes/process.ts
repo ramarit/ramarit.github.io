@@ -72,8 +72,15 @@ export const process: Scene = (root, c) => {
       const { createBrowserStage } = await import('../gl/browser')
       const made = await createBrowserStage(
         canvas,
-        { model: '/3d/process-browser.glb', matcap: '/3d/process-matcap.png', site: '/3d/process-site.jpg' },
+        { model: '/3d/process-browser.glb', matcap: '/3d/process-matcap.png' },
         { stage: spot },
+        // The page in the window on the last step: this section, drawn from its own words.
+        {
+          eyebrow: root.querySelector('.process-head .eyebrow')?.textContent?.trim() ?? 'Process',
+          heading: root.querySelector('.process-head h2')?.textContent?.trim() ?? '',
+          word: words[last]?.textContent?.trim() ?? '',
+          body: panels[last]?.querySelector('.process-body')?.textContent?.trim() ?? '',
+        },
       )
       if (dead) {
         made?.destroy()
