@@ -1,4 +1,5 @@
 ---
+import mark from '../assets/ra-mark.svg?raw'
 const path = Astro.url.pathname
 const isWork = path.startsWith('/projects')
 const isAbout = path.startsWith('/about')
@@ -7,7 +8,7 @@ const isContact = path.startsWith('/contact')
 
 <header class="site-header">
   <a href="/" class="logo" aria-label="Ryan Amarit, home" data-magnetic>
-    <img src="/favicon.ico" alt="" height="24" width="24" />
+    <span class="logo-mark" aria-hidden="true" set:html={mark} />
   </a>
   <nav class="nav" aria-label="Main">
     <a href="/projects/" aria-current={isWork ? 'page' : undefined}>Work</a>

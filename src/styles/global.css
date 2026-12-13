@@ -227,8 +227,8 @@ img {
     0 2px 6px -2px rgb(0 0 0 / 0.2);
 }
 
-:root[data-theme='light'] .site-header.is-scrolled .logo img {
-  filter: none;
+:root[data-theme='light'] .site-header.is-scrolled .logo-mark {
+  color: #111110;
 }
 @media (prefers-reduced-motion: reduce) {
   .site-header {
@@ -251,12 +251,18 @@ img {
   display: inline-flex;
   align-items: center;
 }
-/* The mark is black on transparent. The header blends with mix-blend-mode: difference,
-   which only shows light content, so invert it to read on both themes. */
-.logo img {
+/* The mark, as a vector (src/assets/ra-mark.svg). The header blends with mix-blend-mode:
+   difference, which only shows light content, so it's drawn white; on the light theme's
+   scrolled header (no blending) it goes dark. */
+.logo-mark {
   display: block;
-  filter: invert(1);
-  image-rendering: -webkit-optimize-contrast;
+  width: 1.65rem;
+  color: #fff;
+}
+.logo-mark svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .nav {
   display: flex;
@@ -548,6 +554,7 @@ img {
   color: #f2efe870;
 }
 .deck-close {
+  /* Over the cap rendered into the faceplate: the x is printed on it; a press shades the cap. */
   display: grid;
   place-items: center;
   padding: 0;
@@ -556,30 +563,23 @@ img {
   background: none;
   color: #1c1b19;
   cursor: pointer;
-  transition:
-    transform 0.09s ease,
-    filter 0.09s ease;
-}
-.deck-close > * {
-  grid-area: 1 / 1;
-}
-.deck-close img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+  transition: background-color 0.09s ease;
 }
 .deck-close svg {
-  position: relative;
-  width: 52%;
-  opacity: 0.8;
+  width: 50%;
+  opacity: 0.75;
+  transition:
+    opacity 0.15s,
+    transform 0.09s;
 }
 .deck-close:hover svg {
   opacity: 1;
 }
 .deck-close:active {
-  transform: translateY(calc(0.04 * var(--u))) scale(0.96);
-  filter: brightness(0.88);
+  background: radial-gradient(circle, #0000 40%, #0000002e 70%);
+}
+.deck-close:active svg {
+  transform: scale(0.92);
 }
 .deck-label {
   display: flex;
@@ -602,8 +602,13 @@ img {
   align-items: center;
   gap: 0.6em;
 }
-.deck-label-mark img {
-  width: 1.45em;
+.deck-label-logo {
+  display: block;
+  width: 1.5em;
+}
+.deck-label-logo svg {
+  display: block;
+  width: 100%;
   height: auto;
 }
 .deck-label > span:first-child {
@@ -2416,6 +2421,29 @@ html.js-motion {
 }
 .not-found.is-throwable .nf-digit:active {
   cursor: grabbing;
+}
+/* The ra mark, turning: 36 rendered frames (scripts/ra-mark.py MODE=turn) in one 6×6 sheet,
+   stepped by --f. Beside the number when there's room, otherwise hidden. */
+.nf-mark {
+  --f: 33;
+  position: absolute;
+  top: clamp(5rem, 10vw, 8rem);
+  right: max(1.5rem, 4vw);
+  width: clamp(12rem, 24vw, 20rem);
+  aspect-ratio: 3 / 2;
+  background: url('/ra-turn.webp') no-repeat;
+  background-size: 600% 600%;
+  background-position: calc(mod(var(--f), 6) * 20%) calc(round(down, var(--f) / 6) * 20%);
+  cursor: grab;
+  touch-action: pan-y;
+}
+.nf-mark:active {
+  cursor: grabbing;
+}
+@media (max-width: 899px) {
+  .nf-mark {
+    display: none;
+  }
 }
 /* The same lime sketch stroke as the Process section, crossing the number out. */
 .nf-sketch {

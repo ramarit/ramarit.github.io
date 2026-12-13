@@ -63,7 +63,7 @@ if MODE == 'sil':
     cam_d.type = 'ORTHO'; cam_d.ortho_scale = 3.2; cam.location = (0, 0, 10)
     sc.render.resolution_x = sc.render.resolution_y = RES
     sc.render.filepath = os.path.join(OUT, 'sil.png'); bpy.ops.render.render(write_still=True)
-if MODE == 'beauty':
+if MODE in ('beauty', 'turn'):
     sc.render.engine = 'CYCLES'
     try:
         pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices()
@@ -87,8 +87,21 @@ if MODE == 'beauty':
     nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 900
     Lk.new(nz.outputs['Fac'], bp.inputs['Height']); Lk.new(bv.outputs['Normal'], bp.inputs['Normal']); Lk.new(bp.outputs['Normal'], bs.inputs['Normal'])
     mark.data.materials.append(m)
+    if MODE == 'turn':
+        # Upright, centred on its own middle, as one solid (booleans baked) so it can spin.
+        from mathutils import Matrix
+        dg = bpy.context.evaluated_depsgraph_get()
+        solid = bpy.data.objects.new('solid', bpy.data.meshes.new_from_object(mark.evaluated_get(dg)))
+        sc.collection.objects.link(solid)
+        mark.hide_render = True
+        vs = [v.co.copy() for v in solid.data.vertices]
+        c = Vector(((min(v.x for v in vs) + max(v.x for v in vs)) / 2, (min(v.y for v in vs) + max(v.y for v in vs)) / 2, -D / 2))
+        solid.data.transform(Matrix.Translation(-c))
+        solid.data.transform(Matrix.Rotation(math.pi / 2, 4, 'X'))
+        solid.data.materials.clear(); solid.data.materials.append(m)
     # floor: the site's near-black, catching a soft shadow and a faint reflection
     fl = box('floor', -200, -200, 232, 232, d=0.1, z=-D)
+    if MODE == 'turn': fl.hide_render = True
     fm = bpy.data.materials.new('floor'); fm.use_nodes = True
     fb = fm.node_tree.nodes['Principled BSDF']; fb.inputs['Base Color'].default_value = (0.004, 0.004, 0.0045, 1); fb.inputs['Roughness'].default_value = 0.35
     fl.data.materials.append(fm)
@@ -101,12 +114,22 @@ if MODE == 'beauty':
     area('top', (0, 0, 9), 8, 500)
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.02, 0.02, 0.022, 1)
-    sc.render.film_transparent = False
+    sc.render.film_transparent = MODE == 'turn'
     cam_d.type = 'PERSP'; cam_d.lens = 85
     cam.location = (3.4, -8.4, 5.9)
     cam.rotation_euler = (Vector((0.05, 0.05, -0.15)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
     sc.render.resolution_x = 1200; sc.render.resolution_y = 800
-    sc.render.filepath = os.path.join(OUT, f'beauty-{FIN}.png'); bpy.ops.render.render(write_still=True)
+    if MODE == 'turn':
+        # 36 frames, 10 degrees apart, camera level with the mark and a little above.
+        cam.location = (0, -9.5, 1.6)
+        cam.rotation_euler = (Vector((0, 0, 0)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.render.resolution_x = int(os.environ.get('TW', '480')); sc.render.resolution_y = int(os.environ.get('TH', '320'))
+        sc.cycles.samples = int(os.environ.get('TS', '96'))
+        for i in range(36):
+            solid.rotation_euler.z = math.radians(i * 10)
+            sc.render.filepath = os.path.join(OUT, f'turn-{i:02d}.png'); bpy.ops.render.render(write_still=True)
+    else:
+        sc.render.filepath = os.path.join(OUT, f'beauty-{FIN}.png'); bpy.ops.render.render(write_still=True)
 if MODE == 'svg':
     # The mark's outline, from the top face of the evaluated solid: its boundary edges, as loops.
     dg = bpy.context.evaluated_depsgraph_get()

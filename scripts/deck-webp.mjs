@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 const [src, dst] = process.argv.slice(2)
-for (const n of ['deck', 'drawer', 'key', 'synthkey', 'knob', 'reel', 'close']) {
+for (const n of ['deck', 'drawer', 'key', 'synthkey', 'knob', 'reel']) {
   const img = sharp(`${src}/${n}.png`)
   const { width } = await img.metadata()
   // Big frames at ~1.4x the largest display size; small parts as rendered.

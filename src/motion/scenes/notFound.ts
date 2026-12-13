@@ -14,6 +14,52 @@ export const notFound: Scene = (root, c) => {
   if (!stage || !digits.length || c.reduce) return
 
   const cleanups: (() => void)[] = []
+
+  // The ra mark turns slowly; dragging spins it, and it coasts back to the idle speed.
+  const mark = root.querySelector<HTMLElement>('[data-nf-mark]')
+  let markRaf = 0
+  cleanups.push(() => cancelAnimationFrame(markRaf))
+  if (mark) {
+    let angle = 330
+    let speed = 14 // degrees a second
+    let grab: number | null = null
+    let last = performance.now()
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      if (grab === null) {
+        speed += (14 - speed) * Math.min(1, dt * 1.5)
+        angle += speed * dt
+      }
+      mark.style.setProperty('--f', String(Math.round((((angle % 360) + 360) % 360) / 10) % 36))
+      markRaf = requestAnimationFrame(frame)
+    }
+    markRaf = requestAnimationFrame(frame)
+    let px = 0
+    let pt = 0
+    mark.addEventListener('pointerdown', (e) => {
+      grab = e.clientX
+      px = e.clientX
+      pt = e.timeStamp
+      mark.setPointerCapture(e.pointerId)
+      played1()
+    })
+    mark.addEventListener('pointermove', (e) => {
+      if (grab === null) return
+      const dx = e.clientX - px
+      angle -= dx * 0.8
+      speed = (-dx * 0.8) / Math.max(0.008, (e.timeStamp - pt) / 1000)
+      px = e.clientX
+      pt = e.timeStamp
+    })
+    const release = () => {
+      grab = null
+    }
+    mark.addEventListener('pointerup', release)
+    mark.addEventListener('pointercancel', release)
+  }
+
+
   let played = false
   const played1 = () => {
     if (played) return

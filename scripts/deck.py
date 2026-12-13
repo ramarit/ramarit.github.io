@@ -162,7 +162,8 @@ for i, (lx, ly) in enumerate(L['lamps']):
 cx_, cy_, cr = L['close']
 cut(body, cyl('c_close', cr + 0.1, 0.35, cx_, cy_, 0.05))
 use(cyl('close_floor', cr + 0.09, 0.05, cx_, cy_, -0.29), ALU_FLOOR)
-closecap = use(cyl('closecap', cr, 0.38, cx_, cy_, 0.05), KNOB)
+# The cap sits just below the faceplate, in its recess, rendered with it so light and shadow agree.
+closecap = use(cyl('closecap', cr, 0.3, cx_, cy_, -0.07), KNOB)
 kx_, ky_, kr = L['knob']
 cut(body, cyl('c_knob', kr + 0.16, 0.3, kx_, ky_, 0.05))
 use(cyl('knob_floor', kr + 0.15, 0.05, kx_, ky_, -0.24), ALU_FLOOR)
@@ -209,6 +210,45 @@ for ob in sc.objects:
             v.co = c + Vector((d.x * math.cos(a) - d.y * math.sin(a), d.x * math.sin(a) + d.y * math.cos(a), d.z))
         ob.rotation_euler.z = 0
         reels.append(ob)
+
+# The ra mark, engraved into the faceplate's top-left corner (from src/assets/ra-mark.svg).
+import re
+def mark_solids(svg_path, x0, ytop, height, z_top, depth):
+    txt = open(svg_path).read()
+    vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', txt).group(1).split()]
+    k = height / vb[3]
+    loops = []
+    for sub in re.findall(r'M([^Z]+)Z', re.search(r' d="([^"]+)"', txt).group(1)):
+        nums = [float(v) for v in re.findall(r'-?[\d.]+', sub)]
+        loops.append([(x0 + nums[i] * k, ytop - nums[i + 1] * k) for i in range(0, len(nums), 2)])
+    solids, holes = [], []
+    for n, lp in enumerate(loops):
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(lp, lp[1:] + lp[:1])) / 2
+        bm = bmesh.new()
+        vs = [bm.verts.new((x, y, z_top)) for x, y in lp]
+        f = bm.faces.new(vs)
+        ext = bmesh.ops.extrude_face_region(bm, geom=[f])
+        for v in [e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)]: v.co.z -= depth
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(f'mk{n}'); bm.to_mesh(me); bm.free()
+        ob = bpy.data.objects.new(f'c_mk{n}', me); sc.collection.objects.link(ob)
+        # SVG y runs down, so the outer contour's sign flips: the largest loop tells which is which.
+        (solids if area < 0 else holes).append((abs(area), ob))
+    return solids, holes
+MARK_SVG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'assets', 'ra-mark.svg')
+L['mark'] = [-7.2, 4.12, 0.42]  # left x, centre y, height
+if os.path.exists(MARK_SVG):
+    mx0, mcy, mh = L['mark']
+    solids, holes = mark_solids(MARK_SVG, mx0, mcy + mh / 2, mh, 0.06, 0.11)
+    big = max(solids + holes, key=lambda t: t[0])
+    if big in holes:  # orientation guess was backwards
+        solids, holes = holes, solids
+    cutter = solids[0][1]
+    for _, ob in solids[1:]:
+        m = cutter.modifiers.new('u', 'BOOLEAN'); m.operation = 'UNION'; m.object = ob; ob.hide_render = True; ob.hide_viewport = True
+    for _, ob in holes:
+        m = cutter.modifiers.new('h', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = ob; ob.hide_render = True; ob.hide_viewport = True
+    cut(body, cutter)
 
 # drawer (offset far away so it never shares a frame with the deck)
 DY = -30
@@ -258,7 +298,7 @@ def shoot(name, cx, cy, w, h, show, shadow=True):
     sc.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
 
-deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + [knob, drawer, floor, closecap]
+deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + [knob, drawer, floor]
               and not o.name.startswith(('c_', 'dkeys'))]
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
@@ -272,7 +312,6 @@ shoot('key', *rect_c(r), r[2] + 0.3, r[3] + 0.3, [keys[0]], shadow=False)
 r = L['synthkeys'][0]
 shoot('synthkey', rect_c(r)[0], DY + rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
 shoot('knob', kx_, ky_, kr * 2 + 0.3, kr * 2 + 0.3, [knob], shadow=False)
-shoot('close', cx_, cy_, cr * 2 + 0.2, cr * 2 + 0.2, [closecap], shadow=False)
 L['margin'] = M
 L['drawerDY'] = DY
 with open(os.path.join(OUT, 'layout.json'), 'w') as f: json.dump(L, f, indent=1)

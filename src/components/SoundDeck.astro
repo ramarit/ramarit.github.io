@@ -4,6 +4,7 @@
 // reels, a backlit meter, lamps, keys and a volume knob. A synth drawer slides out beneath it.
 // Everything is placed in the render's own units (deck-layout.json), so it lines up exactly.
 import L from './deck-layout.json'
+import mark from '../assets/ra-mark.svg?raw'
 
 const M = L.margin
 const FW = 16 + 2 * M // frame width, in units
@@ -20,7 +21,8 @@ const bay = L.bay
 const win = L.window
 const reelsIn = L.reels.map(([x, y]) => [x - win[0], win[1] + win[3] - y])
 const meter = L.meter
-const brand: R = [L.deck[0] + 0.8, bay[1] + bay[3] + 0.25, 15.2 - 1.6, 1.0]
+// Printed after the engraved ra mark (L.mark: left x, centre y, height; ~1.52 wide per height).
+const brand: R = [L.mark[0] + L.mark[2] * 1.52 + 0.3, bay[1] + bay[3] + 0.25, 15.2 - 1.6 - (L.mark[2] * 1.52 + 0.3 - 0.8 + L.mark[0] - L.deck[0]), 1.0]
 const channels = ['Piano', 'Glass', 'Cello', 'Choir']
 const keys = [
   { id: 'rec', label: 'Rec' },
@@ -79,13 +81,12 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
       </p>
       <!-- A pushbutton sunk into the faceplate, the ✕ printed on its cap. -->
       <button class="deck-close" type="button" data-deck-close aria-label="Close the player (the music keeps playing)" style={circle([L.close[0], L.close[1], L.close[2] + 0.1])}>
-        <img src="/deck/close.webp" alt="" />
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path></svg>
       </button>
 
       <!-- Printed on the cassette's label. -->
       <p class="deck-label" style={at(L.label)} aria-hidden="true">
-        <span class="deck-label-mark"><img src="/favicon.ico" alt="" width="16" height="16" />Systems music</span>
+        <span class="deck-label-mark"><span class="deck-label-logo" set:html={mark} />Systems music</span>
         <span class="deck-label-sub">after Brian Eno, <i>Music for Airports</i></span>
       </p>
       <!-- The tape: two spools (one emptying into the other as it plays) and the strip between
