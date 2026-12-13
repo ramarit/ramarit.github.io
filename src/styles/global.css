@@ -714,6 +714,32 @@ img {
   --on: 0;
   position: absolute;
 }
+.deck-channels li[data-lamp='piano'] {
+  --c: var(--v-piano);
+}
+.deck-channels li[data-lamp='glass'] {
+  --c: var(--v-glass);
+}
+.deck-channels li[data-lamp='cello'] {
+  --c: var(--v-cello);
+}
+.deck-channels li[data-lamp='choir'] {
+  --c: var(--v-choir);
+}
+/* The light behind each frosted diffuser, in its voice's colour (as in the loops legend). */
+.deck-led {
+  position: absolute;
+  left: 50%;
+  top: calc(0.3 * var(--u));
+  width: calc(0.3 * var(--u));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--c) 55%, #fff) 0 30%, var(--c) 72%, transparent 100%);
+  box-shadow: 0 0 calc(0.4 * var(--u)) calc(0.04 * var(--u)) var(--c);
+  mix-blend-mode: screen;
+  opacity: var(--on);
+}
 /* The channel rack: rows on the drawer's backlit glass, like a DAW's channel list. */
 .deck-rack {
   position: absolute;
@@ -884,6 +910,13 @@ img {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: calc(0.2 * var(--u));
+}
+/* Keys: the ring sits on the cap itself, not floating around it. */
+.deck-key:focus-visible,
+.deck-skey:focus-visible {
+  outline-width: 1.5px;
+  outline-offset: -1.5px;
+  border-radius: calc(0.12 * var(--u));
 }
 /* Round controls get a round ring, hugging the cap; none while the knob is turned by hand. */
 .deck-knob:focus-visible,
