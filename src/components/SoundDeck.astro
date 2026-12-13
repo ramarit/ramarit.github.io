@@ -1,89 +1,168 @@
 ---
-// The soundtrack's player: a small tape deck in a lightbox. Opened from the header's play
-// button; the music itself is synthesised live (src/motion/sound.ts) and runs on when closed.
+// The soundtrack's player, opened from the header's play button: a graphite deck rendered in
+// Blender (public/deck/, scene script in scripts/deck.py), with its moving parts live on top:
+// reels, a backlit meter, lamps, keys and a volume knob. A synth drawer slides out beneath it.
+// Everything is placed in the render's own units (deck-layout.json), so it lines up exactly.
+import L from './deck-layout.json'
+
+const M = L.margin
+const FW = 16 + 2 * M // frame width, in units
+const FH = 9.6 + 2 * M
+type R = number[]
+// A rect [x, y(bottom), w, h] in scene units → absolute position in the deck's frame.
+const at = ([x, y, w, h]: R, top = FH / 2, half = FW / 2) =>
+  `left:calc(${(x + half).toFixed(3)} * var(--u));top:calc(${(top - (y + h)).toFixed(3)} * var(--u));width:calc(${w.toFixed(3)} * var(--u));height:calc(${h.toFixed(3)} * var(--u))`
+const circle = ([x, y, r]: R, top = FH / 2) => at([x - r, y - r, r * 2, r * 2], top)
+const pad = (r: R, p: number) => [r[0] - p, r[1] - p, r[2] + 2 * p, r[3] + 2 * p]
+
+const bay = L.bay
+const meter = L.meter
+const brand: R = [L.deck[0] + 0.8, bay[1] + bay[3] + 0.25, 15.2 - 1.6, 1.0]
 const channels = ['Piano', 'Glass', 'Cello', 'Choir']
+const keys = [
+  { id: 'play', label: 'Play' },
+  { id: 'stop', label: 'Stop' },
+  { id: 'synth', label: 'Synth' },
+]
+// The drawer frame: its scene top is y=0 plus the margin.
+const DW = 15.2 + 2 * M
+const DH = 4.3 + 2 * M
+const dtop = M
+const dat = (r: R) => at(r, dtop, DW / 2)
+const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
+const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
 ---
 
 <dialog class="deck" data-deck aria-labelledby="deck-title">
-  <div class="deck-face">
-    <header class="deck-top">
-      <p class="deck-brand mono" id="deck-title">Systems music <span>for this site</span></p>
-      <button class="deck-close" type="button" data-deck-close aria-label="Close the player (the music keeps playing)">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
-      </button>
-    </header>
-
-    <div class="deck-body">
-      <!-- The cassette: a hand-written label and two reels that turn with the music. -->
-      <div class="deck-tape" aria-hidden="true">
-        <p class="deck-label">systems music · after Brian Eno's <i>Music for Airports</i></p>
-        <div class="deck-window">
-          <svg class="deck-reel" data-reel viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="46" class="reel-tape"></circle>
-            <circle cx="50" cy="50" r="22" class="reel-hub"></circle>
-            <path d="M50 30v-8M67.3 60l6.9 4M32.7 60l-6.9 4" class="reel-spoke"></path>
-            <circle cx="50" cy="50" r="6" class="reel-pin"></circle>
-          </svg>
-          <span class="deck-path"></span>
-          <svg class="deck-reel" data-reel viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="30" class="reel-tape"></circle>
-            <circle cx="50" cy="50" r="22" class="reel-hub"></circle>
-            <path d="M50 30v-8M67.3 60l6.9 4M32.7 60l-6.9 4" class="reel-spoke"></path>
-            <circle cx="50" cy="50" r="6" class="reel-pin"></circle>
-          </svg>
+  <div class="deck-main">
+  <div class="deck-device" style={`--fw:${FW};--fh:${FH};--dw:${DW};--dh:${DH}`}>
+    <!-- The synth drawer, behind the deck until opened. -->
+    <div class="deck-drawer" data-drawer inert>
+      <img class="deck-img" src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
+      <!-- The channel rack: which voices the keys play. Any combination; one at least. -->
+      <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
+        <div class="deck-rack-head mono">
+          <button type="button" class="deck-rec" data-rec aria-pressed="false">Rec</button>
+          <span class="deck-rack-count" data-added aria-live="polite"></span>
+          <button type="button" class="deck-clear" data-clear hidden>Clear</button>
         </div>
+        {
+          channels.map((name, i) => (
+            <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
+              <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
+              <span class="deck-row-name">{name}</span>
+              <span class="deck-row-meter" aria-hidden="true"><span /></span>
+              <span class="deck-row-switch" aria-hidden="true" />
+            </button>
+          ))
+        }
       </div>
-
-      <!-- Level: a VU needle and a tape counter. -->
-      <div class="deck-meter" aria-hidden="true">
-        <svg viewBox="0 0 120 70" class="deck-vu">
-          <path d="M14 58a52 52 0 0 1 92 0" class="vu-scale"></path>
-          <path d="M84 24a52 52 0 0 1 22 34" class="vu-red"></path>
-          <g class="vu-ticks">
-            <path d="M20 46l5 3M33 33l4 4M48 25l2 5M60 22v6M72 25l-2 5M87 33l-4 4M100 46l-5 3"></path>
-          </g>
-          <text x="60" y="50" class="vu-label">VU</text>
-          <line x1="60" y1="64" x2="60" y2="16" class="vu-needle" data-needle></line>
-          <circle cx="60" cy="64" r="3.5" class="vu-pivot"></circle>
-        </svg>
-        <p class="deck-counter mono" data-counter>000</p>
+      <div class="deck-synth" role="group" aria-label="Synth keys">
+        {
+          L.synthkeys.map((r, i) => (
+            <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}`}>
+              <img src="/deck/synthkey.webp" alt="" />
+              <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
+              <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
+            </button>
+          ))
+        }
       </div>
     </div>
 
-    <div class="deck-controls">
-      <div class="deck-keys" role="group" aria-label="Transport">
-        <button class="deck-key" type="button" data-deck-play aria-pressed="false" autofocus>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" fill="currentColor"></path></svg>
-          <span>Play</span>
-        </button>
-        <button class="deck-key" type="button" data-deck-stop>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1" fill="currentColor"></rect></svg>
-          <span>Stop</span>
-        </button>
+    <div class="deck-unit">
+      <img class="deck-img" src="/deck/deck.webp" alt="" width="1408" height="896" decoding="async" />
+
+      <p class="deck-brand mono" id="deck-title" style={at(brand)}>
+        <span>Systems music</span>
+        <span class="deck-brand-sub">for this site</span>
+      </p>
+      <button class="deck-close" type="button" data-deck-close aria-label="Close the player (the music keeps playing)" style={at([brand[0] + brand[2] - 1, brand[1], 1, 1])}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+      </button>
+
+      <!-- Printed on the cassette's label. -->
+      <p class="deck-label" style={at(L.label)} aria-hidden="true">
+        <span>Systems music</span>
+        <span class="deck-label-sub">after Brian Eno, <i>Music for Airports</i></span>
+      </p>
+      {L.reels.map((r) => <img class="deck-reel" data-reel src="/deck/reel.webp" alt="" style={circle([r[0], r[1], r[2] + 0.05])} />)}
+
+      <!-- The meter: drawn as light behind the glass, so the render's reflection stays on top. -->
+      <div class="deck-meter" style={at(pad(meter, -0.25))} aria-hidden="true">
+        <svg viewBox="0 0 120 100" class="deck-vu">
+          <path d="M18 70a48 48 0 0 1 84 0" class="vu-scale"></path>
+          <path d="M84 33a48 48 0 0 1 18 37" class="vu-hot"></path>
+          <path d="M22 60l5 3M33 46l4 4M47 37l2 5M60 34v6M73 37l-2 5M87 46l-4 4M98 60l-5 3" class="vu-ticks"></path>
+          <line x1="60" y1="84" x2="60" y2="30" class="vu-needle" data-needle></line>
+        </svg>
+        <p class="deck-counter mono" data-counter>000</p>
       </div>
 
-      <ul class="deck-channels" aria-label="Voices">
+      <!-- One lamp per voice, lit as it plays. -->
+      <ul class="deck-channels" aria-hidden="true">
         {
-          channels.map((name) => (
-            <li data-channel={name.toLowerCase()}>
-              <span class="deck-led" aria-hidden="true" />
-              <span class="mono">{name}</span>
+          L.lamps.map(([x, y], i) => (
+            <li data-lamp={channels[i].toLowerCase()} style={at([x - 0.45, y - 0.75, 0.9, 1.05])}>
+              <span class="deck-led" />
+              <span class="mono">{channels[i]}</span>
             </li>
           ))
         }
       </ul>
 
-      <div class="deck-volume">
-        <div class="deck-knob" data-knob-volume role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80">
-          <span class="deck-knob-mark" aria-hidden="true"></span>
-        </div>
-        <span class="mono">Vol</span>
+      {
+        L.keyrects.map((r, i) => (
+          <button
+            class="deck-key"
+            type="button"
+            data-deck-key={keys[i].id}
+            {...{ [`data-deck-${keys[i].id}`]: '' }}
+            aria-pressed="false"
+            autofocus={i === 0}
+            style={at(pad(r, 0.15))}
+          >
+            <img src="/deck/key.webp" alt="" />
+            <span class="deck-key-glyph" aria-hidden="true">
+              {i === 0 && <svg viewBox="0 0 20 20"><path d="M7 5v10l8-5z" fill="currentColor" /></svg>}
+              {i === 1 && <svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="0.8" fill="currentColor" /></svg>}
+              {i === 2 && (
+                <svg viewBox="0 0 20 20">
+                  <path d="M3 6h14v9H3zM7 6v5M10 6v5M13 6v5" fill="none" stroke="currentColor" stroke-width="1.3" />
+                </svg>
+              )}
+            </span>
+            <span class="deck-key-label mono">{keys[i].label}</span>
+          </button>
+        ))
+      }
+
+      <div class="deck-knob" data-knob-volume role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80" style={circle([L.knob[0], L.knob[1], L.knob[2] + 0.15])}>
+        <img src="/deck/knob.webp" alt="" />
+        <span class="deck-knob-mark" aria-hidden="true"></span>
       </div>
     </div>
-
-    <p class="deck-note">
-      Each note loops at its own length, so they drift in and out of phase and the music never repeats. It
-      follows the page: scroll through Process and a voice joins at every stage.
-    </p>
   </div>
+  </div>
+
+  <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
+       loop's period; the note sounds as it crosses the top. -->
+  <aside class="deck-loops" aria-labelledby="loops-title">
+    <div class="deck-orrery">
+      <canvas data-orrery aria-hidden="true"></canvas>
+      <p class="deck-orrery-read mono" data-orrery-read aria-live="polite"></p>
+    </div>
+    <h2 class="deck-loops-title mono" id="loops-title">Loops, none the same length</h2>
+    <ul class="deck-legend mono" aria-label="Instruments">
+      <li style="--c: var(--v-piano)">Piano</li>
+      <li style="--c: var(--v-glass)">Glass</li>
+      <li style="--c: var(--v-cello)">Cello</li>
+      <li style="--c: var(--v-choir)">Choir</li>
+    </ul>
+    <p class="deck-note">
+      Each note repeats on its own cycle, so the notes drift in and out of phase and the music never repeats
+      exactly. Scroll through Process and each stage brings more loops in. Open the synth to play along: with
+      Rec on, every note you play becomes a loop of its own. Click a ring to change its instrument.
+    </p>
+  </aside>
 </dialog>

@@ -16,6 +16,15 @@ test('the play button opens the deck and plays the soundtrack', async ({ page })
   await expect.poll(playing).toBe(true)
   await expect(page.locator('html')).toHaveAttribute('data-sound', 'on')
 
+  // The synth drawer: opens from its key, plays from the keyboard, and takes more than one voice.
+  await page.locator('[data-deck-synth]').click()
+  await expect(page.locator('.deck-device')).toHaveClass(/is-synth/)
+  await page.locator('[data-channel="cello"]').click()
+  await expect(page.locator('[data-channel="cello"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-channel="piano"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('d')
+  await expect(page.locator('[data-skey="2"]')).toHaveClass(/is-down/)
+
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-deck]')).toBeHidden()
   expect(await playing()).toBe(true)

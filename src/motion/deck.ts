@@ -1,6 +1,8 @@
 import { ensureSoundtrack } from './audio'
 import type { VoiceName } from './sound'
 import { reduceMotion } from './core'
+import { getField } from './gl/field'
+import { createOrrery } from './orrery'
 
 /**
  * The soundtrack's player: the header's play button opens a tape deck in a lightbox (a native
@@ -8,8 +10,9 @@ import { reduceMotion } from './core'
  * press. While open, its reels turn, the VU needle follows the output and each channel's lamp
  * shows its voice and flashes on every note. Closing it leaves the music playing.
  *
- * While the music plays, the page itself is an instrument: skill pills, project cards and the
- * nav each sound a note of their own.
+ * The Synth key slides a drawer of seven keys out from under the deck (D Lydian; A–J on a
+ * keyboard). While the music plays the page is an instrument too: pills, project cards and the
+ * nav each play one of those keys, and the key lights up in the drawer.
  */
 export function setupDeck(track: (event: string, props?: Record<string, unknown>) => void) {
   const dialog = document.querySelector<HTMLDialogElement>('[data-deck]')
@@ -20,12 +23,97 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const play = dialog.querySelector<HTMLButtonElement>('[data-deck-play]')
   const stop = dialog.querySelector<HTMLButtonElement>('[data-deck-stop]')
   const knob = dialog.querySelector<HTMLElement>('[data-knob-volume]')
+  const device = dialog.querySelector<HTMLElement>('.deck-device')
+  const drawer = dialog.querySelector<HTMLElement>('[data-drawer]')
+  const synthKey = dialog.querySelector<HTMLButtonElement>('[data-deck-synth]')
+  const skeys = [...dialog.querySelectorAll<HTMLButtonElement>('[data-skey]')]
+  const KEYMAP = 'asdfghj'
   const leds = new Map<VoiceName, HTMLElement>()
-  dialog.querySelectorAll<HTMLElement>('[data-channel]').forEach((li) => leds.set(li.dataset.channel as VoiceName, li))
+  const channelButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-channel]')]
+  dialog.querySelectorAll<HTMLElement>('[data-lamp]').forEach((li) => leds.set(li.dataset.lamp as VoiceName, li))
+  const rows = new Map(channelButtons.map((b) => [b.dataset.channel as VoiceName, b]))
+  // The synth plays every lit voice; at least one stays lit.
+  const chosen = (): VoiceName[] =>
+    channelButtons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.channel as VoiceName)
+  channelButtons.forEach((b) =>
+    b.addEventListener('click', () => {
+      const on = b.getAttribute('aria-pressed') === 'true'
+      if (on && chosen().length === 1) return
+      b.setAttribute('aria-pressed', String(!on))
+      if (!on && music.playing) strike(0)
+    }),
+  )
   const flash: Record<VoiceName, number> = { piano: 0, glass: 0, cello: 0, choir: 0 }
 
   const music = ensureSoundtrack()
+  const orreryCanvas = dialog.querySelector<HTMLCanvasElement>('[data-orrery]')
+  const orrery = orreryCanvas
+    ? createOrrery(orreryCanvas, dialog.querySelector<HTMLElement>('[data-orrery-read]'), music)
+    : null
   music.onNote((voice) => (flash[voice] = 1))
+
+  // One key, sounded and shown: from the drawer, the keyboard or the page.
+  const rec = dialog.querySelector<HTMLButtonElement>('[data-rec]')
+  const clear = dialog.querySelector<HTMLButtonElement>('[data-clear]')
+  const added = dialog.querySelector<HTMLElement>('[data-added]')
+  const recording = () => rec?.getAttribute('aria-pressed') === 'true'
+  const showAdded = () => {
+    const n = music.loops().filter((l) => l.user).length
+    if (added) added.textContent = n ? `${n} added` : ''
+    if (clear) clear.hidden = !n
+  }
+  rec?.addEventListener('click', () => {
+    rec.setAttribute('aria-pressed', String(!recording()))
+    if (!music.playing) void start()
+  })
+  clear?.addEventListener('click', () => {
+    music.clearAdded()
+    showAdded()
+  })
+
+  const strike = (i: number) => {
+    if (!music.playing) return
+    music.play(i, chosen())
+    // Recording: the note stays, as a new loop per chosen voice.
+    if (recording() && dialog.open) {
+      music.addLoop(i, chosen())
+      showAdded()
+    }
+    const key = skeys[((i % skeys.length) + skeys.length) % skeys.length]
+    if (key) {
+      key.classList.add('is-down')
+      window.setTimeout(() => key.classList.remove('is-down'), 160)
+    }
+    // Each note stirs the paint behind the deck a little.
+    const field = getField()
+    if (field) field.state.vel = Math.max(-1.5, Math.min(1.5, field.state.vel + (i % 2 ? 0.35 : -0.35)))
+  }
+  const setSynth = (on: boolean) => {
+    device?.classList.toggle('is-synth', on)
+    synthKey?.setAttribute('aria-pressed', String(on))
+    if (drawer) drawer.inert = !on
+  }
+  skeys.forEach((key, i) =>
+    key.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      if (!music.playing) void start()
+      strike(i)
+    }),
+  )
+  skeys.forEach((key, i) =>
+    key.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      strike(i)
+    }),
+  )
+  dialog.addEventListener('keydown', (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !device?.classList.contains('is-synth')) return
+    const i = KEYMAP.indexOf(e.key.toLowerCase())
+    if (i < 0 || (e.target as Element).closest('[role="slider"]')) return
+    e.preventDefault()
+    strike(i)
+  })
 
   const sync = () => {
     const on = music.playing
@@ -63,7 +151,9 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     for (const [voice, li] of leds) {
       flash[voice] *= Math.pow(0.04, dt)
       li.style.setProperty('--on', Math.min(1, mix[voice] * 0.55 + flash[voice] * 0.6).toFixed(3))
+      rows.get(voice)?.style.setProperty('--hit', Math.min(1, flash[voice]).toFixed(3))
     }
+    orrery?.draw(dt)
     raf = requestAnimationFrame(frame)
   }
 
@@ -88,13 +178,11 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     if (target?.closest('[data-deck-close]')) return close()
     if (target?.closest('[data-deck-play]')) return void start()
     if (target?.closest('[data-deck-stop]')) return halt()
+    if (target?.closest('[data-deck-synth]')) return setSynth(!device?.classList.contains('is-synth'))
     if (!music.playing || dialog.contains(target)) return
     // The page as an instrument: its own items, its own notes.
     const pill = target?.closest('.skill-pills li')
-    if (pill) {
-      const all = [...document.querySelectorAll('.skill-pills li')]
-      return music.pluck((all.indexOf(pill) % 12) / 12)
-    }
+    if (pill) return strike([...document.querySelectorAll('.skill-pills li')].indexOf(pill))
     if (event instanceof MouseEvent) music.pluck(event.clientX / window.innerWidth)
   })
   // Project cards answer a hover with a note of their own.
@@ -104,8 +192,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const card = (event.target as Element | null)?.closest('[data-work-card], .nav a')
     if (!card || card === lastCard) return
     lastCard = card
-    const cards = [...document.querySelectorAll('[data-work-card], .nav a')]
-    music.pluck(0.25 + ((cards.indexOf(card) * 0.17) % 0.75))
+    strike([...document.querySelectorAll('[data-work-card], .nav a')].indexOf(card) + 2)
   })
 
   // The volume knob: drag up and down, or arrow keys.
@@ -113,6 +200,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const show = () => {
       const v = music.volume
       knob.style.setProperty('--turn', `${(-135 + v * 270).toFixed(1)}deg`)
+      knob.setAttribute('aria-valuetext', `${Math.round(v * 100)}%`)
       knob.setAttribute('aria-valuenow', String(Math.round(v * 100)))
     }
     show()

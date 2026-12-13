@@ -19,12 +19,23 @@ export interface Soundtrack {
   nudge(amount: number): void
   /** A one-shot sparkle from the palette (a click, say); x 0..1 picks the pitch. */
   pluck(x?: number): void
+  /** Plays one degree of the synth's scale (0 = D4, up through D Lydian), as the player's keys do. */
+  play(step: number, voices?: VoiceName[]): void
   /** 0..1 current output loudness, for visuals. */
   level(): number
   /** The listener's volume, 0..1 (scales the master). */
   volume: number
   /** How present each voice is right now, 0..1. */
   mix(): Record<VoiceName, number>
+  /** Every loop, for showing them: its note, voice and period, whether it's in, and how far
+   *  through its period it is (0 just sounded .. 1 about to). */
+  loops(): LoopView[]
+  /** Records a note as a new loop: one per voice given, each at a fresh length of its own. */
+  addLoop(step: number, voices: VoiceName[]): void
+  /** Re-voices loop i (as listed by loops()). */
+  setVoice(i: number, voice: VoiceName): void
+  /** Removes the listener's loops. */
+  clearAdded(): void
   /** Seconds of music played so far (the deck's tape counter). */
   elapsed(): number
   /** Called as each looped note sounds, with its voice. Returns an unsubscribe. */
@@ -33,6 +44,17 @@ export interface Soundtrack {
 }
 
 export type VoiceName = 'piano' | 'glass' | 'cello' | 'choir'
+export interface LoopView {
+  voice: VoiceName
+  note: string
+  period: number
+  active: boolean
+  progress: number
+  /** Added by the listener. */
+  user: boolean
+}
+const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const noteName = (n: number): string => NAMES[n % 12] + (Math.floor(n / 12) - 1)
 type Voice = (ctx: AudioContext, out: AudioNode, freq: number, t: number, vel: number) => void
 
 interface Loop {
@@ -49,6 +71,10 @@ interface Loop {
   ambient?: boolean
   /** Loudness 0..1, a per-loop trim. */
   vel: number
+  /** Added by the listener (always plays), or re-voiced by them: either way it skips the
+   *  per-voice stage gains and goes straight to the reverb. */
+  user?: boolean
+  touched?: boolean
 }
 
 // Loop table. None of the periods share a factor worth hearing, and none repeat a pitch with
@@ -90,6 +116,10 @@ const LOOPS: Loop[] = [
 ]
 
 // Notes pluck() and nudge() pick from: the palette in the upper octaves, low to high.
+// Each voice's register for played notes: cello an octave down, glass an octave up.
+const SHIFT: Record<VoiceName, number> = { piano: 0, glass: 12, cello: -12, choir: 0 }
+// The synth keys: D Lydian from D4 (D E F# G# A B C#).
+const KEYS = [62, 64, 66, 68, 69, 71, 73]
 const SPARKLE = [69, 71, 73, 74, 76, 78, 80, 81, 83, 85, 86, 88] // A4 .. E6
 
 // Per-voice level trims, so the sum of everything at once stays well under clipping.
@@ -278,11 +308,16 @@ export function createSoundtrack(): Soundtrack {
     setStage: () => {},
     nudge: () => {},
     pluck: () => {},
+    play: () => {},
     level: () => 0,
     volume: 0,
     mix: () => ({ piano: 0, glass: 0, cello: 0, choir: 0 }),
     elapsed: () => 0,
     onNote: () => () => {},
+    loops: () => [],
+    addLoop: () => {},
+    setVoice: () => {},
+    clearAdded: () => {},
     destroy: () => {},
   }
   if (typeof window === 'undefined') return inert
@@ -300,6 +335,9 @@ export function createSoundtrack(): Soundtrack {
   let samples: Float32Array<ArrayBuffer>
 
   let playing = false
+  // This instance's loops: the score, plus whatever the listener adds.
+  const loops: Loop[] = LOOPS.map((l) => ({ ...l }))
+  const MAX_ADDED = 16
   let userVolume = 0.8
   const listeners = new Set<(voice: VoiceName) => void>()
   let destroyed = false
@@ -313,7 +351,7 @@ export function createSoundtrack(): Soundtrack {
   // the phase relationships keep drifting as they would have.
   let next: number[] = []
 
-  const active = (l: Loop): boolean => (stage < 0 ? !!l.ambient : !l.ambient && l.stage <= stage)
+  const active = (l: Loop): boolean => !!l.user || (stage < 0 ? !!l.ambient : !l.ambient && l.stage <= stage)
 
   function build(): AudioContext {
     const c = new Ctor!()
@@ -356,7 +394,7 @@ export function createSoundtrack(): Soundtrack {
       voiceGain[v] = g
     }
     applyVoiceLevels(true)
-    next = LOOPS.map((l) => c.currentTime + l.offset)
+    next = loops.map((l) => c.currentTime + l.offset)
     return c
   }
 
@@ -365,7 +403,7 @@ export function createSoundtrack(): Soundtrack {
     if (!ctx) return
     const now = ctx.currentTime
     for (const v of VOICES) {
-      const on = LOOPS.some((l) => l.voice === v && active(l))
+      const on = loops.some((l) => l.voice === v && active(l) && !l.user && !l.touched)
       const g = voiceGain[v].gain
       g.cancelScheduledValues(now)
       if (instant) g.setValueAtTime(on ? VOICE_TRIM[v] : 0, now)
@@ -378,13 +416,14 @@ export function createSoundtrack(): Soundtrack {
     if (!ctx || !playing) return
     if (ctx.state === 'running') {
       const now = ctx.currentTime
-      LOOPS.forEach((l, i) => {
+      loops.forEach((l, i) => {
         while (next[i] < now + LOOKAHEAD) {
           const t = next[i]
           next[i] += l.period
           // Skip notes already in the past (a long stall) and silenced loops.
           if (t < now - 0.05 || !active(l)) continue
-          SYNTH[l.voice](ctx!, voiceGain[l.voice], midiFreq(l.note), Math.max(t, now), l.vel)
+          const out = l.user || l.touched ? fx : voiceGain[l.voice]
+          SYNTH[l.voice](ctx!, out, midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), Math.max(t, now), l.vel)
           if (listeners.size) {
             const voice = l.voice
             window.setTimeout(() => listeners.forEach((fn) => fn(voice)), Math.max(0, (t - now) * 1000))
@@ -474,6 +513,21 @@ export function createSoundtrack(): Soundtrack {
         sparkle(Math.random(), 0.35)
       }
     },
+    play(step: number, voices: VoiceName[] = ['piano']) {
+      if (!ctx || !playing) return
+      const n = Math.round(step)
+      const octave = Math.floor(n / KEYS.length)
+      const note = KEYS[((n % KEYS.length) + KEYS.length) % KEYS.length] + 12 * octave
+      const t = ctx.currentTime + 0.005
+      // Every chosen voice at once, each in its own register: cello an octave down, glass up.
+      const shift = SHIFT
+      const vel: Record<VoiceName, number> = { piano: 0.95, glass: 0.8, cello: 1, choir: 0.9 }
+      const each = voices.length > 1 ? 0.8 : 1
+      for (const v of voices) {
+        SYNTH[v](ctx, fx, midiFreq(note + shift[v]), t, vel[v] * each)
+        listeners.forEach((fn) => fn(v))
+      }
+    },
     pluck(x = Math.random()) {
       sparkle(Math.max(0, Math.min(1, x)), 0.7)
     },
@@ -505,6 +559,64 @@ export function createSoundtrack(): Soundtrack {
       const out = { piano: 0, glass: 0, cello: 0, choir: 0 } as Record<VoiceName, number>
       if (ctx) for (const v of VOICES) out[v] = Math.min(1, voiceGain[v].gain.value / VOICE_TRIM[v])
       return out
+    },
+    loops() {
+      const now = ctx ? ctx.currentTime : 0
+      return loops.map((l, i) => {
+        // Before a loop's first note, it's still counting in from its offset.
+        const left = ctx ? next[i] - now : l.offset
+        const span = ctx && now >= next[i] - l.period ? l.period : l.offset || l.period
+        return {
+          voice: l.voice,
+          note: noteName(l.note + (l.user ? SHIFT[l.voice] : 0)),
+          user: !!l.user,
+          period: l.period,
+          active: active(l),
+          progress: Math.max(0, Math.min(1, 1 - left / span)),
+        }
+      })
+    },
+    addLoop(step: number, voices: VoiceName[]) {
+      if (!ctx || !playing) return
+      const n = Math.round(step)
+      const note = KEYS[((n % KEYS.length) + KEYS.length) % KEYS.length] + 12 * Math.floor(n / KEYS.length)
+      for (const voice of voices) {
+        if (loops.filter((l) => l.user).length >= MAX_ADDED) {
+          // Oldest added loop makes way.
+          const k = loops.findIndex((l) => l.user)
+          loops.splice(k, 1)
+          next.splice(k, 1)
+        }
+        // A fresh length, 17-47s to a tenth, as far from the others' as a few tries can find.
+        // (Bounded: once the range fills up there's no length clear of every other one.)
+        let period = 0
+        let best = -1
+        for (let k = 0; k < 24; k++) {
+          const p = Math.round((17 + Math.random() * 30) * 10) / 10
+          const gap = Math.min(...loops.map((l) => Math.abs(l.period - p)))
+          if (gap > best) {
+            best = gap
+            period = p
+          }
+        }
+        loops.push({ voice, note, period, offset: period, stage: 0, vel: 0.75, user: true })
+        // It was just played live: its first repeat is one period from now.
+        next.push(ctx.currentTime + period)
+      }
+    },
+    setVoice(i: number, voice: VoiceName) {
+      const l = loops[i]
+      if (!l || l.voice === voice) return
+      l.voice = voice
+      l.touched = true
+      applyVoiceLevels()
+    },
+    clearAdded() {
+      for (let k = loops.length - 1; k >= 0; k--)
+        if (loops[k].user) {
+          loops.splice(k, 1)
+          next.splice(k, 1)
+        }
     },
     elapsed() {
       return ctx ? ctx.currentTime : 0
