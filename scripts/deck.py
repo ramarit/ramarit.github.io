@@ -122,6 +122,8 @@ L = {
     'keys': [-7.2, -4.2, 7.4, 2.2],
     'lamps': [[1.5, -3.1], [2.4, -3.1], [3.3, -3.1], [4.2, -3.1]],
     'knob': [6.0, -3.1, 0.9],
+    # The close button: a small pushbutton sunk into the faceplate's top-right corner.
+    'close': [7.0, 4.08, 0.36],
 }
 cx_bay = L['bay'][0] + L['bay'][2] / 2
 cass = {'x': cx_bay, 'y': 1.2, 'w': 8.8, 'h': 3.9}
@@ -157,6 +159,10 @@ use(rrect('keys_floor', L['keys'][2] - 0.02, L['keys'][3] - 0.02, 0.1, 0.29, kx,
 for i, (lx, ly) in enumerate(L['lamps']):
     cut(body, cyl(f'c_lamp{i}', 0.15, 0.4, lx, ly, 0.05, 48))
     use(cyl(f'lamp{i}', 0.15, 0.05, lx, ly, -0.12, 48), DIFF)
+cx_, cy_, cr = L['close']
+cut(body, cyl('c_close', cr + 0.1, 0.35, cx_, cy_, 0.05))
+use(cyl('close_floor', cr + 0.09, 0.05, cx_, cy_, -0.29), ALU_FLOOR)
+closecap = use(cyl('closecap', cr, 0.38, cx_, cy_, 0.05), KNOB)
 kx_, ky_, kr = L['knob']
 cut(body, cyl('c_knob', kr + 0.16, 0.3, kx_, ky_, 0.05))
 use(cyl('knob_floor', kr + 0.15, 0.05, kx_, ky_, -0.24), ALU_FLOOR)
@@ -252,7 +258,7 @@ def shoot(name, cx, cy, w, h, show, shadow=True):
     sc.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
 
-deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + [knob, drawer, floor]
+deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + [knob, drawer, floor, closecap]
               and not o.name.startswith(('c_', 'dkeys'))]
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
@@ -266,6 +272,7 @@ shoot('key', *rect_c(r), r[2] + 0.3, r[3] + 0.3, [keys[0]], shadow=False)
 r = L['synthkeys'][0]
 shoot('synthkey', rect_c(r)[0], DY + rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
 shoot('knob', kx_, ky_, kr * 2 + 0.3, kr * 2 + 0.3, [knob], shadow=False)
+shoot('close', cx_, cy_, cr * 2 + 0.2, cr * 2 + 0.2, [closecap], shadow=False)
 L['margin'] = M
 L['drawerDY'] = DY
 with open(os.path.join(OUT, 'layout.json'), 'w') as f: json.dump(L, f, indent=1)

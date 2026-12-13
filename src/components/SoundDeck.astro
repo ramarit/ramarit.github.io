@@ -77,8 +77,10 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
         <span>Systems music</span>
         <span class="deck-brand-sub">for this site</span>
       </p>
-      <button class="deck-close" type="button" data-deck-close aria-label="Close the player (the music keeps playing)" style={at([brand[0] + brand[2] - 1, brand[1], 1, 1])}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+      <!-- A pushbutton sunk into the faceplate, the ✕ printed on its cap. -->
+      <button class="deck-close" type="button" data-deck-close aria-label="Close the player (the music keeps playing)" style={circle([L.close[0], L.close[1], L.close[2] + 0.1])}>
+        <img src="/deck/close.webp" alt="" />
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path></svg>
       </button>
 
       <!-- Printed on the cassette's label. -->
