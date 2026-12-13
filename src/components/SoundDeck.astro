@@ -44,7 +44,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
   <div class="deck-device" style={`--fw:${FW};--fh:${FH};--dw:${DW};--dh:${DH}`}>
     <!-- The synth drawer, behind the deck until opened. -->
     <div class="deck-drawer" data-drawer inert>
-      <img class="deck-img" src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
+      <img class="deck-img" data-src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
       <!-- The channel rack: which voices the keys play. Any combination; one at least. -->
       <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
         <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
@@ -63,7 +63,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
         {
           L.synthkeys.map((r, i) => (
             <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}`}>
-              <img src="/deck/synthkey.webp" alt="" />
+              <img data-src="/deck/synthkey.webp" alt="" />
               <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
               <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
             </button>
@@ -73,7 +73,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
     </div>
 
     <div class="deck-unit">
-      <img class="deck-img" src="/deck/deck.webp" alt="" width="1408" height="896" decoding="async" />
+      <img class="deck-img" data-src="/deck/deck.webp" alt="" width="1408" height="896" decoding="async" />
 
       <p class="deck-brand mono" id="deck-title" style={at(brand)}>
         <span>Systems music</span>
@@ -106,7 +106,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
           {reelsIn.map(([cx, cy]) => <circle class="tape-pack" data-pack cx={cx} cy={cy} r="0.8" fill="url(#tape-pack)" />)}
         </g>
       </svg>
-      {L.reels.map((r) => <img class="deck-reel" data-reel src="/deck/reel.webp" alt="" style={circle([r[0], r[1], 0.4])} />)}
+      {L.reels.map((r) => <img class="deck-reel" data-reel data-src="/deck/reel.webp" alt="" style={circle([r[0], r[1], 0.4])} />)}
 
       <!-- The meter: drawn as light behind the glass, so the render's reflection stays on top. -->
       <div class="deck-meter" style={at(pad(meter, -0.25))} aria-hidden="true">
@@ -142,7 +142,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
             autofocus={i === 1}
             style={at(pad(r, 0.15))}
           >
-            <img src={i === 0 ? "/deck/keyrec.webp" : "/deck/key.webp"} alt="" />
+            <img data-src={i === 0 ? "/deck/keyrec.webp" : "/deck/key.webp"} alt="" />
             <span class="deck-key-glyph" aria-hidden="true">
               {i === 0 && <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="4.5" class="deck-rec-glyph" /></svg>}
               {i === 1 && <svg viewBox="0 0 20 20"><path d="M7 5v10l8-5z" fill="currentColor" /></svg>}
@@ -176,7 +176,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
         <text class="deck-knob-vol" x="50" y="99">Vol</text>
       </svg>
       <div class="deck-knob" data-knob-volume role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="110" aria-valuenow="80" style={circle([L.knob[0], L.knob[1], L.knob[2] + 0.15])}>
-        <img src="/deck/knob.webp" alt="" />
+        <img data-src="/deck/knob.webp" alt="" />
         <span class="deck-knob-mark" aria-hidden="true"></span>
       </div>
     </div>

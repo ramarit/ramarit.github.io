@@ -200,6 +200,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const roomy = window.matchMedia('(min-width: 1000px) and (min-height: 820px)')
   let synthChosen: boolean | null = null
   const open = () => {
+    pictures()
     if (!dialog.open) dialog.showModal()
     setSynth(synthChosen ?? roomy.matches)
     last = 0
@@ -214,6 +215,21 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) close()
   })
+
+  // The player's pictures wait (it starts closed, and a phone needs that bandwidth for the first
+  // screen): the markup carries data-src. Reaching for the button starts them, before the click
+  // lands; opening it does at the latest.
+  const pictures = () => {
+    for (const img of dialog.querySelectorAll<HTMLImageElement>('img[data-src]')) {
+      img.src = img.dataset.src!
+      delete img.dataset.src
+    }
+    for (const type of ['pointerover', 'pointerdown', 'focusin']) document.removeEventListener(type, warm)
+  }
+  const warm = (event: Event) => {
+    if ((event.target as Element | null)?.closest?.('[data-sound-toggle]')) pictures()
+  }
+  for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, warm, { passive: true })
 
   document.addEventListener('click', (event) => {
     const target = event.target as Element | null

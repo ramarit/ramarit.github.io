@@ -274,6 +274,30 @@ img {
   gap: clamp(1rem, 3vw, 2.5rem);
   align-items: center;
 }
+/* A finger-sized hit area (about 46px tall) round each small label; the negative margin keeps
+   the bar's layout exactly as it was. */
+.nav a {
+  padding-block: 0.8rem;
+  margin-block: -0.8rem;
+}
+/* The mark never touches the first link, however narrow the bar. */
+.logo {
+  flex-shrink: 0;
+  margin-right: 0.75rem;
+}
+/* Phones: the floating bar is a little narrower than the page, so it tightens up to fit. */
+@media (max-width: 479px) {
+  .nav {
+    gap: 0.85rem;
+  }
+  .site-header a,
+  .site-header button {
+    letter-spacing: 0.05em;
+  }
+  .site-header.is-scrolled {
+    padding-inline: 14px 0.9rem;
+  }
+}
 /* Desktop hover: the hovered link grows and the rest of the nav steps back. Transform only,
    so neighbours don't reflow; fine pointers and full motion only. */
 @media (hover: hover) and (pointer: fine) and (min-width: 900px) and (prefers-reduced-motion: no-preference) {
@@ -428,8 +452,10 @@ img {
   }
 }
 .deck {
-  /* Nothing can end up out of reach: if it all doesn't fit, the lightbox scrolls. */
+  /* Nothing can end up out of reach: if it all doesn't fit, the lightbox scrolls (down only:
+     widths in vw count the scrollbar, which would otherwise make it scroll sideways too). */
   overflow-y: auto;
+  overflow-x: hidden;
   padding-block: 1rem;
 }
 .deck-orrery {
@@ -1655,6 +1681,13 @@ main {
 .process-hud-note {
   font-size: 0.85rem;
   color: var(--ink-soft);
+}
+/* Narrow screens: the note wraps under the step onto a second line, so the heading below
+   moves down to clear it (every layer follows, since they're measured from this one). */
+@media (max-width: 599px) {
+  .js-motion .process-head .eyebrow {
+    margin-bottom: 2.1rem;
+  }
 }
 
 /* The build line, and its knob: drag it, or press it. */
