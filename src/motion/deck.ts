@@ -54,31 +54,48 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
 
   // One key, sounded and shown: from the drawer, the keyboard or the page.
   const rec = dialog.querySelector<HTMLButtonElement>('[data-rec]')
+  const recLabel = dialog.querySelector<HTMLElement>('[data-rec-label]')
   const clear = dialog.querySelector<HTMLButtonElement>('[data-clear]')
-  const added = dialog.querySelector<HTMLElement>('[data-added]')
-  const recording = () => rec?.getAttribute('aria-pressed') === 'true'
-  const showAdded = () => {
-    const n = music.loops().filter((l) => l.user).length
-    if (added) added.textContent = n ? `${n} added` : ''
-    if (clear) clear.hidden = !n
+  const status = dialog.querySelector<HTMLElement>('[data-added]')
+  const say = (text: string) => status && (status.textContent = text)
+  const showRec = () => {
+    const on = music.recording
+    rec?.setAttribute('aria-pressed', String(on))
+    if (recLabel) recLabel.textContent = on ? 'Stop and loop it' : 'Record a loop'
+    const takes = new Set(music.loops().filter((l) => l.user).map((l) => l.take)).size
+    if (clear) clear.hidden = !takes
   }
-  rec?.addEventListener('click', () => {
-    rec.setAttribute('aria-pressed', String(!recording()))
-    if (!music.playing) void start()
+  const endTake = () => {
+    if (!music.recording) return
+    const kept = music.endTake()
+    showRec()
+    const takes = new Set(music.loops().filter((l) => l.user).map((l) => l.take)).size
+    say(
+      kept
+        ? `Looping: ${takes} ${takes === 1 ? 'loop' : 'loops'} of yours. Record another to layer it.`
+        : 'Nothing played, nothing kept. Try again with the synth keys.',
+    )
+  }
+  rec?.addEventListener('click', async () => {
+    if (music.recording) return endTake()
+    if (!music.playing) await start()
+    setSynth(true)
+    music.beginTake()
+    showRec()
+    say('Recording… play the keys (A–J), then press again to loop it.')
   })
   clear?.addEventListener('click', () => {
     music.clearAdded()
-    showAdded()
+    showRec()
+    say('Cleared. Play a phrase on the synth; it loops when you stop.')
   })
+  dialog.addEventListener('close', endTake)
 
   const strike = (i: number) => {
     if (!music.playing) return
     music.play(i, chosen())
-    // Recording: the note stays, as a new loop per chosen voice.
-    if (recording() && dialog.open) {
-      music.addLoop(i, chosen())
-      showAdded()
-    }
+    // Recording: the note joins the take, at the moment it was played.
+    if (music.recording && dialog.open) music.addLoop(i, chosen())
     const key = skeys[((i % skeys.length) + skeys.length) % skeys.length]
     if (key) {
       key.classList.add('is-down')

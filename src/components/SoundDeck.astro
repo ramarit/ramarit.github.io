@@ -41,11 +41,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
       <img class="deck-img" src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
       <!-- The channel rack: which voices the keys play. Any combination; one at least. -->
       <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
-        <div class="deck-rack-head mono">
-          <button type="button" class="deck-rec" data-rec aria-pressed="false">Rec</button>
-          <span class="deck-rack-count" data-added aria-live="polite"></span>
-          <button type="button" class="deck-clear" data-clear hidden>Clear</button>
-        </div>
+        <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
         {
           channels.map((name, i) => (
             <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
@@ -152,6 +148,15 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
       <canvas data-orrery aria-hidden="true"></canvas>
       <p class="deck-orrery-read mono" data-orrery-read aria-live="polite"></p>
     </div>
+    <!-- Recording: a take loops at the length it was played, layered over the others. -->
+    <div class="deck-record">
+      <button type="button" class="deck-rec" data-rec aria-pressed="false">
+        <span class="deck-rec-dot" aria-hidden="true"></span>
+        <span data-rec-label>Record a loop</span>
+      </button>
+      <button type="button" class="deck-clear" data-clear hidden>Clear yours</button>
+      <p class="deck-rec-status" data-added aria-live="polite">Play a phrase on the synth; it loops when you stop.</p>
+    </div>
     <h2 class="deck-loops-title mono" id="loops-title">Loops, none the same length</h2>
     <ul class="deck-legend mono" aria-label="Instruments">
       <li style="--c: var(--v-piano)">Piano</li>
@@ -161,8 +166,8 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
     </ul>
     <p class="deck-note">
       Each note repeats on its own cycle, so the notes drift in and out of phase and the music never repeats
-      exactly. Scroll through Process and each stage brings more loops in. Open the synth to play along: with
-      Rec on, every note you play becomes a loop of its own. Click a ring to change its instrument.
+      exactly. Scroll through Process and each stage brings more loops in. Record your own and they layer on
+      top, each at its own length. Click a ring to change its instrument.
     </p>
   </aside>
 </dialog>

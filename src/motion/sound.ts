@@ -30,8 +30,15 @@ export interface Soundtrack {
   /** Every loop, for showing them: its note, voice and period, whether it's in, and how far
    *  through its period it is (0 just sounded .. 1 about to). */
   loops(): LoopView[]
-  /** Records a note as a new loop: one per voice given, each at a fresh length of its own. */
+  /** Starts a take: notes added from now keep their timing. */
+  beginTake(): void
+  /** Adds a note to the take in progress (one per voice given). */
   addLoop(step: number, voices: VoiceName[]): void
+  /** Closes the take: it loops from this moment at the length it was played. Returns the
+   *  number of notes kept (0 if nothing was played). */
+  endTake(): number
+  /** Whether a take is being recorded. */
+  readonly recording: boolean
   /** Re-voices loop i (as listed by loops()). */
   setVoice(i: number, voice: VoiceName): void
   /** Removes the listener's loops. */
@@ -52,6 +59,10 @@ export interface LoopView {
   progress: number
   /** Added by the listener. */
   user: boolean
+  /** The listener's take it belongs to (-1 for the score's loops). */
+  take: number
+  /** Where in its take's cycle it sounds, 0..1 (0 for the score's loops: they sound at the top). */
+  phase: number
 }
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 const noteName = (n: number): string => NAMES[n % 12] + (Math.floor(n / 12) - 1)
@@ -75,6 +86,8 @@ interface Loop {
    *  per-voice stage gains and goes straight to the reverb. */
   user?: boolean
   touched?: boolean
+  take?: number
+  phase?: number
 }
 
 // Loop table. None of the periods share a factor worth hearing, and none repeat a pitch with
@@ -315,7 +328,10 @@ export function createSoundtrack(): Soundtrack {
     elapsed: () => 0,
     onNote: () => () => {},
     loops: () => [],
+    beginTake: () => {},
     addLoop: () => {},
+    endTake: () => 0,
+    recording: false,
     setVoice: () => {},
     clearAdded: () => {},
     destroy: () => {},
@@ -337,7 +353,10 @@ export function createSoundtrack(): Soundtrack {
   let playing = false
   // This instance's loops: the score, plus whatever the listener adds.
   const loops: Loop[] = LOOPS.map((l) => ({ ...l }))
-  const MAX_ADDED = 16
+  // The listener's notes, all takes together; past this the oldest take makes way.
+  const MAX_ADDED = 64
+  let take: { start: number; notes: { at: number; step: number; voice: VoiceName }[] } | null = null
+  let takes = 0
   let userVolume = 0.8
   const listeners = new Set<(voice: VoiceName) => void>()
   let destroyed = false
@@ -570,39 +589,50 @@ export function createSoundtrack(): Soundtrack {
           voice: l.voice,
           note: noteName(l.note + (l.user ? SHIFT[l.voice] : 0)),
           user: !!l.user,
+          take: l.take ?? -1,
+          phase: l.phase ?? 0,
           period: l.period,
           active: active(l),
           progress: Math.max(0, Math.min(1, 1 - left / span)),
         }
       })
     },
+    get recording() {
+      return !!take
+    },
+    beginTake() {
+      if (!ctx) return
+      take = { start: ctx.currentTime, notes: [] }
+    },
     addLoop(step: number, voices: VoiceName[]) {
-      if (!ctx || !playing) return
-      const n = Math.round(step)
-      const note = KEYS[((n % KEYS.length) + KEYS.length) % KEYS.length] + 12 * Math.floor(n / KEYS.length)
-      for (const voice of voices) {
-        if (loops.filter((l) => l.user).length >= MAX_ADDED) {
-          // Oldest added loop makes way.
-          const k = loops.findIndex((l) => l.user)
-          loops.splice(k, 1)
-          next.splice(k, 1)
-        }
-        // A fresh length, 17-47s to a tenth, as far from the others' as a few tries can find.
-        // (Bounded: once the range fills up there's no length clear of every other one.)
-        let period = 0
-        let best = -1
-        for (let k = 0; k < 24; k++) {
-          const p = Math.round((17 + Math.random() * 30) * 10) / 10
-          const gap = Math.min(...loops.map((l) => Math.abs(l.period - p)))
-          if (gap > best) {
-            best = gap
-            period = p
-          }
-        }
-        loops.push({ voice, note, period, offset: period, stage: 0, vel: 0.75, user: true })
-        // It was just played live: its first repeat is one period from now.
-        next.push(ctx.currentTime + period)
+      if (!ctx || !take) return
+      const at = ctx.currentTime - take.start
+      for (const voice of voices) take.notes.push({ at, step: Math.round(step), voice })
+    },
+    endTake() {
+      const t = take
+      take = null
+      if (!ctx || !t || !t.notes.length) return 0
+      // The take's length is how long it was played, never shorter than 2s; it starts again now.
+      const now = ctx.currentTime
+      const period = Math.max(2, now - t.start)
+      const id = takes++
+      for (const n of t.notes) {
+        const note = KEYS[((n.step % KEYS.length) + KEYS.length) % KEYS.length] + 12 * Math.floor(n.step / KEYS.length)
+        const phase = n.at / period
+        loops.push({ voice: n.voice, note, period, offset: 0, stage: 0, vel: 0.75, user: true, take: id, phase })
+        next.push(now + n.at)
       }
+      // Too many notes: whole oldest takes go.
+      while (loops.filter((l) => l.user).length > MAX_ADDED) {
+        const oldest = Math.min(...loops.filter((l) => l.user).map((l) => l.take ?? 0))
+        for (let k = loops.length - 1; k >= 0; k--)
+          if (loops[k].user && loops[k].take === oldest) {
+            loops.splice(k, 1)
+            next.splice(k, 1)
+          }
+      }
+      return t.notes.length
     },
     setVoice(i: number, voice: VoiceName) {
       const l = loops[i]

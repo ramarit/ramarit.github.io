@@ -1,39 +1,54 @@
 import type { LoopView, Soundtrack, VoiceName } from './sound'
 
 /**
- * The soundtrack's loops as an orrery: one ring per loop, ordered by length (shortest inside).
- * A dot laps each ring once per period and the note sounds as it crosses the top, where a ring
- * flares and throws a ripple. Rings of loops that aren't playing at this point of the page are
- * faint. Loops the listener adds take the outer rings. Hovering a ring names it; clicking one
- * moves it to the next instrument.
+ * The soundtrack's loops as an orrery. The score's loops get a ring each, ordered by length
+ * (shortest inside): a dot laps the ring once per period and the note sounds as it crosses the
+ * top. Each take the listener records is one ring outside those, dashed: its notes are marks
+ * around it and a playhead sweeps them, sounding each as it passes. Rings resting at this point
+ * of the page are faint. Hover a ring to name it; click it to move it to the next instrument.
  */
 const VOICES: VoiceName[] = ['piano', 'glass', 'cello', 'choir']
+const TAU = Math.PI * 2
+const TOP = -Math.PI / 2
+
+/** A ring: one score loop, or every note of one take. */
+interface Ring {
+  loops: number[]
+  take: number
+}
 
 export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | null, music: Soundtrack) {
   const ctx = canvas.getContext('2d')
   const styles = getComputedStyle(canvas)
   const colour = (v: VoiceName) => styles.getPropertyValue(`--v-${v}`).trim() || '#fff'
-  let views = music.loops()
-  // Ring order: the score by period (slow loops travel the outer, longer paths), then the
-  // listener's loops outside it, newest outermost.
-  let order: number[] = []
-  let ringOf = new Map<number, number>()
+  let views: LoopView[] = []
+  let rings: Ring[] = []
+  let ringOf: number[] = []
   let last: number[] = []
   let flare: number[] = []
-  const ripples: { loop: number; age: number }[] = []
-  const rebuild = () => {
-    const score = views.map((_, i) => i).filter((i) => !views[i].user)
-    score.sort((a, b) => views[a].period - views[b].period)
-    order = [...score, ...views.map((_, i) => i).filter((i) => views[i].user)]
-    ringOf = new Map(order.map((loop, ring) => [loop, ring]))
-    last = views.map((v) => v.progress)
-    flare = views.map((_, i) => flare[i] ?? 0)
-    ripples.length = 0
-  }
-  rebuild()
+  let key = ''
+  const ripples: { x: number; y: number; c: string; age: number }[] = []
   let hover = -1
   let size = 0
   let dpr = 1
+
+  // Rebuilt whenever the set of loops changes (a take lands, takes are cleared).
+  const rebuild = (loops: LoopView[]) => {
+    views = loops
+    const score = loops.map((_, i) => i).filter((i) => !loops[i].user)
+    score.sort((a, b) => loops[a].period - loops[b].period)
+    const takes = new Map<number, number[]>()
+    loops.forEach((l, i) => l.user && takes.set(l.take, [...(takes.get(l.take) ?? []), i]))
+    rings = [
+      ...score.map((i) => ({ loops: [i], take: -1 })),
+      ...[...takes.entries()].sort((a, b) => a[0] - b[0]).map(([take, idx]) => ({ loops: idx, take })),
+    ]
+    ringOf = []
+    rings.forEach((r, k) => r.loops.forEach((i) => (ringOf[i] = k)))
+    last = loops.map((l) => l.progress)
+    flare = loops.map(() => 0)
+    hover = -1
+  }
 
   const resize = () => {
     dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -45,20 +60,28 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
     const half = size / 2
     const inner = half * 0.3
     const outer = half * 0.94
-    const step = (outer - inner) / Math.max(1, views.length - 1)
+    const step = (outer - inner) / Math.max(1, rings.length - 1)
     return { half, inner, step }
   }
-  const radiusOf = (loop: number) => {
+  const radius = (ring: number) => {
     const { inner, step } = geometry()
-    return inner + (ringOf.get(loop) ?? 0) * step
+    return inner + ring * step
   }
 
-  const describe = (v: LoopView) =>
-    `${v.user ? 'yours · ' : ''}${v.note} · ${v.voice[0].toUpperCase()}${v.voice.slice(1)} · every ${v.period.toFixed(1)} s${v.active ? '' : ' · resting'}`
-  const read = (loops: LoopView[]) => {
+  const cap = (v: string) => v[0].toUpperCase() + v.slice(1)
+  const describe = (ring: Ring) => {
+    const first = views[ring.loops[0]]
+    if (ring.take < 0)
+      return `${first.note} · ${cap(first.voice)} · every ${first.period.toFixed(1)} s${first.active ? '' : ' · resting'}`
+    const voices = [...new Set(ring.loops.map((i) => cap(views[i].voice)))].join(' + ')
+    return `Your loop · ${ring.loops.length} ${ring.loops.length === 1 ? 'note' : 'notes'} · ${voices} · every ${first.period.toFixed(1)} s`
+  }
+  const read = () => {
     if (!readout) return
     const text =
-      hover >= 0 ? describe(loops[hover]) : `${loops.filter((l) => l.active).length} of ${loops.length} playing`
+      hover >= 0 && rings[hover]
+        ? describe(rings[hover])
+        : `${rings.filter((r) => views[r.loops[0]]?.active).length} of ${rings.length} playing`
     if (readout.textContent !== text) readout.textContent = text
   }
 
@@ -67,24 +90,27 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
     const { half, inner, step } = geometry()
     const d = Math.hypot(e.clientX - box.left - half, e.clientY - box.top - half)
     const ring = Math.round((d - inner) / step)
-    hover = ring >= 0 && ring < views.length && d > inner - step ? order[ring] : -1
+    hover = ring >= 0 && ring < rings.length ? ring : -1
   })
   canvas.addEventListener('pointerleave', () => (hover = -1))
   canvas.addEventListener('click', () => {
-    if (hover < 0) return
-    const v = views[hover]
-    music.setVoice(hover, VOICES[(VOICES.indexOf(v.voice) + 1) % VOICES.length])
-    flare[hover] = 1
+    const ring = rings[hover]
+    if (!ring) return
+    const next = VOICES[(VOICES.indexOf(views[ring.loops[0]].voice) + 1) % VOICES.length]
+    for (const i of ring.loops) {
+      music.setVoice(i, next)
+      flare[i] = 1
+    }
   })
 
   const draw = (dt: number) => {
     if (!ctx) return
     if (canvas.clientWidth !== size) resize()
     const loops = music.loops()
-    if (loops.length !== views.length) {
-      views = loops
-      rebuild()
-      hover = -1
+    const sig = loops.map((l) => `${l.take}:${l.period}`).join(',')
+    if (sig !== key) {
+      key = sig
+      rebuild(loops)
     }
     views = loops
     const { half } = geometry()
@@ -92,55 +118,83 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
     ctx.clearRect(0, 0, size, size)
     ctx.lineCap = 'round'
 
-    // The line where notes sound.
+    // The line where the score's notes sound.
     ctx.strokeStyle = '#e9e7e122'
     ctx.lineWidth = 1
     ctx.beginPath()
-    ctx.moveTo(half, half - radiusOf(order[0]) + 6)
+    ctx.moveTo(half, half - radius(0) + 6)
     ctx.lineTo(half, 2)
     ctx.stroke()
 
+    // Notes that just sounded (a loop finished a lap): flare, and a ripple where it sounded.
     loops.forEach((v, i) => {
-      const r = radiusOf(i)
-      const c = colour(v.voice)
-      // A lap completed: the note just sounded.
       if (music.playing && v.active && v.progress < last[i] - 0.5) {
         flare[i] = 1
-        ripples.push({ loop: i, age: 0 })
+        const r = radius(ringOf[i])
+        const a = TOP + v.phase * TAU
+        ripples.push({ x: half + Math.cos(a) * r, y: half + Math.sin(a) * r, c: colour(v.voice), age: 0 })
       }
       last[i] = v.progress
       flare[i] = Math.max(0, flare[i] - dt * 0.9)
-      const lit = hover === i ? 1 : 0
-      const base = v.active ? 0.2 : 0.06
-      ctx.globalAlpha = Math.min(1, base + flare[i] * 0.6 + lit * 0.5)
+    })
+
+    rings.forEach((ring, k) => {
+      const r = radius(k)
+      const first = loops[ring.loops[0]]
+      if (!first) return
+      const glow = Math.max(...ring.loops.map((i) => flare[i]))
+      const lit = hover === k ? 1 : 0
+      const c = colour(first.voice)
+      ctx.globalAlpha = Math.min(1, (first.active ? 0.2 : 0.06) + glow * 0.6 + lit * 0.5)
       ctx.strokeStyle = c
-      ctx.lineWidth = 1 + flare[i] * 1.5
-      ctx.setLineDash(v.user ? [2, 4] : [])
+      ctx.lineWidth = 1 + glow * 1.5
+      ctx.setLineDash(ring.take >= 0 ? [2, 4] : [])
       ctx.beginPath()
-      ctx.arc(half, half, r, 0, Math.PI * 2)
+      ctx.arc(half, half, r, 0, TAU)
       ctx.stroke()
       ctx.setLineDash([])
 
-      const angle = -Math.PI / 2 + v.progress * Math.PI * 2
-      if (v.active) {
-        // A short tail behind the dot, so the speed reads.
+      if (ring.take >= 0) {
+        // A take: its notes as marks, and one playhead sweeping them.
+        for (const i of ring.loops) {
+          const v = loops[i]
+          const a = TOP + v.phase * TAU
+          ctx.globalAlpha = 0.55 + flare[i] * 0.45
+          ctx.fillStyle = colour(v.voice)
+          ctx.beginPath()
+          ctx.arc(half + Math.cos(a) * r, half + Math.sin(a) * r, 2 + flare[i] * 2.5, 0, TAU)
+          ctx.fill()
+        }
+        const head = TOP + ((first.phase + first.progress) % 1) * TAU
+        ctx.globalAlpha = 0.9
+        ctx.strokeStyle = '#e9e7e1'
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.moveTo(half + Math.cos(head) * (r - 5), half + Math.sin(head) * (r - 5))
+        ctx.lineTo(half + Math.cos(head) * (r + 5), half + Math.sin(head) * (r + 5))
+        ctx.stroke()
+        return
+      }
+
+      const angle = TOP + first.progress * TAU
+      if (first.active) {
+        // A short tail behind the dot, so its speed reads.
         ctx.globalAlpha = 0.55
         ctx.lineWidth = 2
         ctx.beginPath()
-        ctx.arc(half, half, r, angle - Math.min(0.9, 6 / v.period), angle)
+        ctx.arc(half, half, r, angle - Math.min(0.9, 6 / first.period), angle)
         ctx.stroke()
       }
-      ctx.globalAlpha = v.active ? 1 : 0.25
+      ctx.globalAlpha = first.active ? 1 : 0.25
       ctx.fillStyle = c
       ctx.shadowColor = c
-      ctx.shadowBlur = v.active ? 6 + flare[i] * 14 : 0
+      ctx.shadowBlur = first.active ? 6 + glow * 14 : 0
       ctx.beginPath()
-      ctx.arc(half + Math.cos(angle) * r, half + Math.sin(angle) * r, v.active ? 2.6 + flare[i] * 2 : 1.6, 0, Math.PI * 2)
+      ctx.arc(half + Math.cos(angle) * r, half + Math.sin(angle) * r, first.active ? 2.6 + glow * 2 : 1.6, 0, TAU)
       ctx.fill()
       ctx.shadowBlur = 0
     })
 
-    // Ripples from the top of each ring as its note sounds.
     for (let k = ripples.length - 1; k >= 0; k--) {
       const p = ripples[k]
       p.age += dt
@@ -148,16 +202,15 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
         ripples.splice(k, 1)
         continue
       }
-      const r = radiusOf(p.loop)
       ctx.globalAlpha = (1 - p.age / 1.6) * 0.7
-      ctx.strokeStyle = colour(loops[p.loop].voice)
+      ctx.strokeStyle = p.c
       ctx.lineWidth = 1
       ctx.beginPath()
-      ctx.arc(half, half - r, 3 + p.age * 26, 0, Math.PI * 2)
+      ctx.arc(p.x, p.y, 3 + p.age * 26, 0, TAU)
       ctx.stroke()
     }
     ctx.globalAlpha = 1
-    read(loops)
+    read()
   }
 
   return { draw }
