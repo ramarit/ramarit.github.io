@@ -58,7 +58,9 @@ const personLd = {
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex" />}
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonical} />
@@ -89,6 +91,10 @@ const personLd = {
         try {
           var t = localStorage.getItem('theme')
           if (t === 'light' || t === 'dark') d.dataset.theme = t
+          if (t === 'light') {
+            var tc = document.querySelector('meta[name="theme-color"]')
+            if (tc) tc.setAttribute('content', '#f1eee6')
+          }
         } catch (e) {}
         // While .js-motion is set, CSS hides the hero until GSAP reveals it (2.5s fallback)
         // and dims the inactive process steps. src/motion/app.ts manages it per page.

@@ -138,7 +138,7 @@ img {
   font-weight: 650;
   /* Section titles share one display step with Process's own (which runs a little larger, sized
      to its pinned screen). */
-  font-size: clamp(2.5rem, 8.2vw, 8.25rem);
+  font-size: clamp(3.1rem, 8.2vw, 8.25rem);
   line-height: 0.92;
   letter-spacing: -0.04em;
   font-variation-settings: 'wdth' 88, 'opsz' 96;
@@ -217,7 +217,7 @@ img {
   color: var(--ink);
   inset: 0.75rem var(--gutter) auto var(--gutter);
   height: 3.25rem;
-  padding-inline: 1.1rem 1.25rem;
+  padding-inline: 18px 1.25rem; /* whole px: keeps the mark on the pixel grid */
   border-radius: 999px;
   background-color: color-mix(in oklab, var(--bg) 70%, transparent);
   backdrop-filter: blur(14px) saturate(1.2);
@@ -246,39 +246,28 @@ img {
   letter-spacing: -0.04em !important;
   text-transform: none !important;
   display: inline-flex;
-  align-items: center;
+  /* An even-height box, centred in the header's even-height row, so the 21 px mark at its top
+     starts on a whole pixel (centred directly, it sat on a half). */
+  height: 22px;
+  align-items: flex-start;
 }
-/* The mark, as a vector (src/assets/ra-mark.svg), bevelled like the player's faceplate
-   engraving: a lit top-left edge, the face, a shaded bottom-right edge. The header blends with
-   mix-blend-mode: difference (which inverts what's under it), so the three tones are chosen per
-   case to read as light from the top left on screen. */
+/* The mark, as a vector (src/assets/ra-mark.svg). Flat at nav size: a bevel under a pixel wide
+   only blurs it. Drawn white for the header's difference blend; dark in the light theme's
+   scrolled pill, which doesn't blend. */
 .logo-mark {
-  --lit: #fff;
-  --face: #d2d0cb;
-  --shade: #85837e;
   display: block;
-  width: 1.65rem;
-  height: auto;
-  overflow: visible;
-}
-.ra-face {
-  fill: var(--face);
-}
-.ra-shade {
-  fill: var(--shade);
-}
-.ra-lit {
-  fill: var(--lit);
-}
-:root[data-theme='light'] .site-header:not(.is-scrolled) .logo-mark {
-  --lit: #b9b9b9;
-  --face: #f3f3f3;
-  --shade: #fff;
+  /* Its own grid: the mark is drawn on the 32 px favicon grid (viewBox 320×210), so at exactly
+     32×21 its straight edges land on whole pixels. At 28 px they fell mid-pixel and the a went
+     soft and stepped. */
+  width: 32px;
+  height: 21px;
+  fill: #fff;
 }
 :root[data-theme='light'] .site-header.is-scrolled .logo-mark {
-  --lit: #6b6a66;
-  --face: #2a2927;
-  --shade: #0d0d0c;
+  fill: #111110;
+}
+.site-header.is-scrolled .logo:hover .logo-mark {
+  fill: var(--accent);
 }
 .nav {
   display: flex;
@@ -402,8 +391,22 @@ img {
 /* The deck itself: sized so it fits with its drawer open, and the unit everything inside is
    measured in. */
 .deck-main {
+  position: relative;
   width: min(46rem, calc(100vw - 1.5rem), calc((100dvh - 8rem) * 1.12));
   container-type: inline-size;
+}
+/* A soft pool of light on the desk under it, so the deck sits somewhere instead of floating. */
+/* Drawn inside the deck's box and blurred outward: blur is paint, not layout, so it can spill
+   past the deck without giving the lightbox a scrollbar (a box that overhangs would). */
+.deck-main::before {
+  content: '';
+  position: absolute;
+  inset: 6% 4%;
+  z-index: -1;
+  border-radius: 50%;
+  background: #1c1c1f;
+  filter: blur(clamp(40px, 8vw, 90px));
+  pointer-events: none;
 }
 .deck-loops {
   display: grid;
@@ -432,21 +435,18 @@ img {
 .deck-orrery {
   position: relative;
   width: 100%;
-  aspect-ratio: 1;
 }
 .deck-orrery canvas {
   display: block;
-  cursor: pointer;
   width: 100%;
-  height: 100%;
+  aspect-ratio: 1;
 }
+/* What the hovered ring is, on its own line under the rings (the middle shows the count). */
 .deck-orrery-read {
-  position: absolute;
-  inset: auto 0 50%;
-  margin: 0;
-  transform: translateY(50%);
+  min-height: 1.3em;
+  margin: 0.4rem 0 0;
   font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: #f2efe8c0;
   text-align: center;
   pointer-events: none;
@@ -513,7 +513,8 @@ img {
 }
 .deck-img {
   display: block;
-  filter: drop-shadow(0 calc(0.5 * var(--u)) calc(0.6 * var(--u)) #000b) drop-shadow(0 calc(0.05 * var(--u)) calc(0.08 * var(--u)) #0009);
+  /* Cast away from the render's key light (top left). */
+  filter: drop-shadow(calc(0.25 * var(--u)) calc(0.45 * var(--u)) calc(0.6 * var(--u)) #000c) drop-shadow(0 calc(0.05 * var(--u)) calc(0.08 * var(--u)) #0009);
   width: 100%;
   height: auto;
   pointer-events: none;
@@ -557,18 +558,27 @@ img {
 }
 
 /* Printed on the aluminium. */
+/* Silk-screened legends: a solid ink, set close, sitting in the anodising (a hairline of shade
+   above each letter). Mono is kept for readouts: the counter and the note names. */
+.deck-brand,
+.deck-channels .deck-lamp-name,
+.deck-key-label {
+  font-family: var(--body);
+  font-weight: 500;
+  text-transform: uppercase;
+}
 .deck-brand {
   display: flex;
   align-items: center;
-  gap: 0.9em;
+  gap: 0.7em;
   margin: 0;
   font-size: clamp(8px, calc(0.3 * var(--u)), 12px);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #f2efe8d0;
+  letter-spacing: 0.08em;
+  color: #c9c6bf;
+  text-shadow: 0 -0.5px 0 #0008;
 }
 .deck-brand-sub {
-  color: #f2efe870;
+  color: #8d8a84;
 }
 .deck-close {
   /* Over the cap rendered into the faceplate: the x is printed on it; a press shades the cap. */
@@ -866,15 +876,15 @@ img {
   background: var(--accent);
   box-shadow: 0 0 0.6em #d4ff3a88;
 }
-.deck-channels .mono {
+.deck-channels .deck-lamp-name {
   position: absolute;
   top: calc(0.58 * var(--u));
   left: 50%;
   transform: translateX(-50%);
   font-size: clamp(6px, calc(0.19 * var(--u)), 9px);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #f2efe880;
+  letter-spacing: 0.06em;
+  color: #a9a6a0;
+  text-shadow: 0 -0.5px 0 #0008;
 }
 
 /* Keys: rendered caps with printed glyphs; they travel when pressed or engaged. */
@@ -896,12 +906,38 @@ img {
   height: 100%;
   pointer-events: none;
 }
+/* Latched keys sit down in their well (its lip shading the top of the cap); a tap goes deeper
+   and springs back, so latching and tapping feel different. */
+.deck-key[aria-pressed='true'] {
+  transform: translateY(calc(0.11 * var(--u)));
+  filter: brightness(0.84);
+}
+.deck-key::before {
+  content: '';
+  position: absolute;
+  inset: calc(0.15 * var(--u));
+  border-radius: calc(0.16 * var(--u));
+  box-shadow: inset 0 calc(0.12 * var(--u)) calc(0.1 * var(--u)) #0009;
+  opacity: 0;
+  transition: opacity 0.09s;
+  pointer-events: none;
+}
+.deck-key[aria-pressed='true']::before,
+.deck-key:active::before {
+  opacity: 1;
+}
 .deck-key:active,
-.deck-key[aria-pressed='true'],
 .deck-skey:active,
 .deck-skey.is-down {
-  transform: translateY(calc(0.07 * var(--u))) scale(0.985);
-  filter: brightness(0.9);
+  transform: translateY(calc(0.14 * var(--u)));
+  filter: brightness(0.8);
+  transition-duration: 0.06s;
+}
+.deck-key:not(:active),
+.deck-skey:not(:active):not(.is-down) {
+  transition:
+    transform 0.14s cubic-bezier(0.3, 1.6, 0.5, 1),
+    filter 0.14s ease;
 }
 .deck-key:focus-visible,
 .deck-skey:focus-visible,
@@ -915,8 +951,9 @@ img {
 .deck-key:focus-visible,
 .deck-skey:focus-visible {
   outline-width: 1.5px;
-  outline-offset: -1.5px;
-  border-radius: calc(0.12 * var(--u));
+  /* The sprite carries 0.15 of margin round the cap: the ring goes on the cap's edge. */
+  outline-offset: calc(-0.15 * var(--u));
+  border-radius: calc(0.2 * var(--u));
 }
 /* Round controls get a round ring, hugging the cap; none while the knob is turned by hand. */
 .deck-knob:focus-visible,
@@ -953,9 +990,8 @@ img {
   left: 0;
   right: 0;
   font-size: clamp(6px, calc(0.2 * var(--u)), 10px);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #2a2926b0;
+  letter-spacing: 0.08em;
+  color: #2a2926d0;
   text-align: center;
 }
 .deck-skey-note {
@@ -974,7 +1010,7 @@ img {
   right: 0;
   font: inherit;
   font-size: clamp(6px, calc(0.18 * var(--u)), 9px);
-  color: #2a292670;
+  color: #2a2926b0;
   text-align: center;
 }
 @media (hover: none) {
@@ -987,6 +1023,57 @@ img {
   --turn: 81deg;
   cursor: ns-resize;
   touch-action: none;
+}
+.deck-knob-scale {
+  overflow: visible;
+  pointer-events: none;
+}
+.deck-knob-scale path {
+  stroke: #a9a6a0;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+/* Eleven is printed like the rest; turned all the way up, it lights. */
+.deck-knob-scale text {
+  transition: fill 0.25s;
+}
+.deck-main[data-eleven] text.deck-knob-eleven {
+  fill: var(--accent);
+}
+.deck-knob[data-eleven] .deck-knob-mark::after {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.deck-knob-scale text {
+  fill: #a9a6a0;
+  font-family: var(--body);
+  font-weight: 500;
+  font-size: 6.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-anchor: middle;
+}
+/* Narrow decks: drop the small print and let the controls breathe. */
+@container (max-width: 30rem) {
+  .deck-channels .deck-lamp-name,
+  .deck-brand-sub,
+  .deck-label-sub,
+  .deck-rack-head,
+  .deck-knob-scale text {
+    display: none;
+  }
+  .deck-label {
+    overflow: hidden;
+  }
+  .deck-rack {
+    grid-template-rows: repeat(4, 1fr);
+  }
+  /* The close cap is small on a phone: its touch target isn't. */
+  .deck-close::before {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
 }
 .deck-knob > img {
   display: block;
@@ -1081,6 +1168,12 @@ main {
 }
 .hero-name .line {
   display: block;
+}
+/* Phones: the name stays the loudest thing on screen ("Amarit" and its indent still fit). */
+@media (max-width: 640px) {
+  .hero-name {
+    font-size: 27vw;
+  }
 }
 .hero-name .line:last-child {
   padding-left: 0.6em;
@@ -2171,11 +2264,32 @@ html.js-motion {
 }
 .tl-points {
   margin: 0;
-  padding-left: 1.1rem;
+  padding-left: 0;
+  list-style: none;
   color: var(--ink-soft);
   max-width: 60ch;
   display: grid;
   gap: 0.4rem;
+}
+/* Each point marked with the eyebrow's accent square. */
+.tl-points li {
+  position: relative;
+  padding-left: 1.25rem;
+}
+.tl-points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 0.4rem;
+  height: 0.4rem;
+  background: var(--accent);
+}
+.tl-education .tl-points li {
+  padding-left: 0;
+}
+.tl-education .tl-points li::before {
+  content: none;
 }
 /* Compact entries (no stat): a meta line and one sentence, so a minor role doesn't compete
    with the main ones. */
@@ -2256,11 +2370,13 @@ html.js-motion {
   font-weight: 800;
   font-size: clamp(2.6rem, 13vw, 14rem);
   line-height: 0.9;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
+  /* The same condensed cut as every other headline. */
+  font-variation-settings: 'wdth' 85, 'opsz' 96;
 }
 @media (max-width: 640px) {
   .contact-big {
-    font-size: clamp(2.2rem, 11.2vw, 4.5rem);
+    font-size: clamp(3rem, 16.5vw, 4.5rem);
   }
 }
 .contact-big .char {
@@ -2306,8 +2422,8 @@ html.js-motion {
   font-family: var(--display);
   font-weight: 800;
   font-size: clamp(2.4rem, 11vw, 10rem);
-  line-height: 1.05;
-  letter-spacing: -0.025em;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
   font-variation-settings: 'wdth' 85, 'opsz' 96;
 }
 .cs-meta {
@@ -2371,11 +2487,12 @@ html.js-motion {
 }
 .cs-cover {
   margin-bottom: clamp(3rem, 8vw, 6rem);
-  border-radius: 18px;
-  overflow: hidden;
 }
+/* The radius goes on the cover itself: .cs-cover is also .wrap, so rounding it clipped the gutter. */
 .cs-cover .work-cover {
   aspect-ratio: 21 / 8;
+  border-radius: 18px;
+  overflow: hidden;
 }
 .next-project {
   display: block;
@@ -2396,6 +2513,10 @@ html.js-motion {
 }
 .project-grid .work-card {
   height: 100%;
+}
+/* Three across, the cards are narrow: the numeral stays clear of the screenshot. */
+.project-grid .work-cover .index {
+  font-size: clamp(3rem, 5vw, 4.75rem);
 }
 .about-grid {
   display: grid;
@@ -2428,6 +2549,13 @@ html.js-motion {
   height: 100%;
   object-fit: cover;
   filter: grayscale(1) contrast(1.05);
+}
+/* On the dark theme the studio's white backdrop was the brightest thing on the page. */
+:root:not([data-theme='light']) .portrait {
+  border: 1px solid var(--line);
+}
+:root:not([data-theme='light']) .portrait img {
+  filter: grayscale(1) contrast(1.05) brightness(0.8);
 }
 .prose-lg p {
   font-size: clamp(1.1rem, 1.4vw, 1.3rem);
@@ -2495,6 +2623,10 @@ html.js-motion {
   background-position: calc(mod(var(--f), 6) * 20%) calc(round(down, var(--f) / 6) * 20%);
   cursor: grab;
   touch-action: pan-y;
+}
+/* The light theme's turn: the same solid, its walls lacquered indigo (ACCENT=indigo). */
+:root[data-theme='light'] .nf-mark {
+  background-image: url('/ra-turn-light.webp');
 }
 .nf-mark:active {
   cursor: grabbing;

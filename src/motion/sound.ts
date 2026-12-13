@@ -23,7 +23,7 @@ export interface Soundtrack {
   play(step: number, voices?: VoiceName[]): void
   /** 0..1 current output loudness, for visuals. */
   level(): number
-  /** The listener's volume, 0..1 (scales the master). */
+  /** The listener's volume, 0..1, or 1.1 when it goes to eleven (scales the master). */
   volume: number
   /** How present each voice is right now, 0..1. */
   mix(): Record<VoiceName, number>
@@ -627,7 +627,7 @@ export function createSoundtrack(): Soundtrack {
       return userVolume
     },
     set volume(v: number) {
-      userVolume = Math.max(0, Math.min(1, v))
+      userVolume = Math.max(0, Math.min(1.1, v))
       if (ctx && playing) {
         master.gain.cancelScheduledValues(ctx.currentTime)
         master.gain.setTargetAtTime(MASTER_GAIN * userVolume, ctx.currentTime, 0.05)

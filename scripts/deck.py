@@ -8,7 +8,7 @@ from mathutils import Vector
 OUT = os.environ.get('OUT', '/tmp/deck')
 PREVIEW = os.environ.get('PREVIEW') == '1'
 ONLY = os.environ.get('ONLY', '')
-PPU = 100 if not PREVIEW else 30  # pixels per unit
+PPU = int(os.environ.get('PPU', '200')) if not PREVIEW else 30  # pixels per unit (200: sharp on 2x screens)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -102,7 +102,10 @@ def use(ob, m):
     ob.data.materials.clear(); ob.data.materials.append(m); return ob
 
 # ── materials ──
-ALU = mat('alu', (0.085, 0.088, 0.094), 0.3, metal=1.0, bevel=0.07, bump=0.06, bump_scale=900)
+# Bead-blasted: a fine visible grain (it reads at 200 px a unit), crisp small edges (the real chamfer is geometry).
+ALU = mat('alu', (0.085, 0.088, 0.094), 0.38, metal=1.0, bevel=0.022, bump=0.14, bump_scale=2600)
+# The diamond-cut chamfer round the faceplate: bright, polished, brushed along its length.
+CHAMFER = mat('chamfer', (0.75, 0.75, 0.77), 0.12, metal=1.0, bevel=0.0, aniso=0.8)
 ALU_FLOOR = mat('alu_floor', (0.05, 0.052, 0.056), 0.46, metal=1.0, bevel=0.02, bump=0.05, bump_scale=900)
 SHELL = mat('shell', (0.012, 0.012, 0.014), 0.42, bevel=0.03, coat=0.3)
 WINDOW = mat('window', (0.004, 0.004, 0.005), 0.6, bevel=0.01)
@@ -110,6 +113,10 @@ PAPER = mat('paper', (0.42, 0.405, 0.375), 0.85, bevel=0.005, bump=0.08, bump_sc
 GLASS = mat('glass', (0.003, 0.003, 0.004), 0.04, bevel=0.01, coat=1.0)
 KEY = mat('key', (0.62, 0.615, 0.6), 0.48, bevel=0.06, bump=0.02, bump_scale=400)
 KNOB = mat('knob', (0.55, 0.56, 0.58), 0.26, metal=1.0, bevel=0.04, rings=60)
+# The volume knob's top is spun: anisotropic round its own centre (its origin is moved there).
+KNOB_SPUN = mat('knob_spun', (0.6, 0.61, 0.63), 0.24, metal=1.0, bevel=0.03, aniso=0.85)
+# Record's cap: a warm red-orange, the one coloured key.
+REC = mat('rec', (0.62, 0.11, 0.05), 0.42, bevel=0.06, bump=0.02, bump_scale=400)
 DIFF = mat('diffuser', (0.5, 0.45, 0.4), 0.7, bevel=0.0, trans=0.4)
 TAPE = mat('tape', (0.06, 0.035, 0.022), 0.55, bevel=0.005, rings=180)
 HUB = mat('hub', (0.7, 0.69, 0.66), 0.4, bevel=0.015)
@@ -147,6 +154,14 @@ def rect_c(r): return r[0] + r[2] / 2, r[1] + r[3] / 2
 
 # ── chassis ──
 body = use(rrect('body', 16, 9.6, 2.2, 0.9), ALU)
+# A real chamfer on the faceplate's top edge, in the polished material (slot 1).
+body.data.materials.append(CHAMFER)
+_bm = bmesh.new(); _bm.from_mesh(body.data); _bm.normal_update()
+_top = [e for e in _bm.edges if all(abs(v.co.z) < 1e-4 for v in e.verts)
+        and any(f.normal.z > 0.99 for f in e.link_faces) and any(abs(f.normal.z) < 0.5 for f in e.link_faces)]
+_res = bmesh.ops.bevel(_bm, geom=_top, offset=0.12, segments=1, affect='EDGES', clamp_overlap=True)
+for f in _res['faces']: f.material_index = 1
+_bm.to_mesh(body.data); _bm.free()
 bx, by = rect_c(L['bay'])
 cut(body, rrect('c_bay', L['bay'][2], L['bay'][3], 0.7, 0.35, bx, by, 0.05))
 use(rrect('bay_floor', L['bay'][2] - 0.02, L['bay'][3] - 0.02, 0.1, 0.34, bx, by, -0.62), ALU_FLOOR)
@@ -178,8 +193,18 @@ use(rrect('label', L['label'][2], L['label'][3], 0.02, 0.06, lx, ly, -0.115), PA
 for i, (sx, sy) in enumerate([(cass['x'] - 3.9, cass['y'] - 1.55), (cass['x'] + 3.9, cass['y'] - 1.55)]):
     cut(shell, cyl(f'c_screw{i}', 0.09, 0.2, sx, sy, 0.0, 24))
 
-knob = use(cyl('knob', kr, 0.75, kx_, ky_, 0.45), KNOB)
-knob.data.polygons.foreach_set('use_smooth', [True] * len(knob.data.polygons))
+knob = use(cyl('knob', kr, 0.75, kx_, ky_, 0.45), KNOB_SPUN)
+# Fluted edge: 48 shallow flutes cut round it (its silhouette from above), smooth sides, flat top.
+for t in range(48):
+    a = t * math.tau / 48
+    cut(knob, cyl(f'c_flute{t}', 0.045, 1.2, kx_ + math.cos(a) * (kr + 0.012), ky_ + math.sin(a) * (kr + 0.012), 0.6, 16))
+_dg = bpy.context.evaluated_depsgraph_get()
+_me = bpy.data.meshes.new_from_object(knob.evaluated_get(_dg))
+knob.modifiers.clear(); knob.data = _me
+for f in knob.data.polygons: f.use_smooth = abs(f.normal.z) < 0.5
+# Origin to its centre, so the spun anisotropy turns round the knob, not the scene.
+from mathutils import Matrix
+knob.data.transform(Matrix.Translation((-kx_, -ky_, 0))); knob.location = (kx_, ky_, 0)
 
 # keys (all from one model, so the page can reuse a sprite)
 keys = []
@@ -236,7 +261,7 @@ def mark_solids(svg_path, x0, ytop, height, z_top, depth):
         (solids if area < 0 else holes).append((abs(area), ob))
     return solids, holes
 MARK_SVG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'assets', 'ra-mark.svg')
-L['mark'] = [-7.2, 4.12, 0.42]  # left x, centre y, height
+L['mark'] = [-7.15, 4.08, 0.56]  # left x, centre y, height
 if os.path.exists(MARK_SVG):
     mx0, mcy, mh = L['mark']
     solids, holes = mark_solids(MARK_SVG, mx0, mcy + mh / 2, mh, 0.06, 0.11)
@@ -279,6 +304,11 @@ area('strip', (0, 20, 9), 40, 9000, sx=2.5)
 area('rim', (16, -14, 10), 14, 4000, sx=4)
 # Overhead softbox, off-axis: what the flat aluminium and the glass actually mirror (a soft diagonal sheen).
 area('top', (-16, 12, 34), 16, 5000, target=(0, 0, 0), sx=7)
+# A long strip straight overhead, across the deck on a diagonal: the camera looks straight down,
+# so the flat aluminium mirrors what's directly above it, and this lays a soft band across it.
+_band = area('band', (0, 0, 30), 70, 5200, sx=2.4)
+_band.rotation_euler = (0, 0, math.radians(32))
+_band.visible_camera = False
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.11, 0.11, 0.12, 1)
 w.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.3
@@ -309,6 +339,9 @@ rx, ry, rr = L['reels'][0]
 shoot('reel', rx, ry, 0.8, 0.8, [o for o in reels if o.name == 'hub0' or o.name.startswith('tooth0')], shadow=False)
 r = L['keyrects'][0]
 shoot('key', *rect_c(r), r[2] + 0.3, r[3] + 0.3, [keys[0]], shadow=False)
+use(keys[0], REC)
+shoot('keyrec', *rect_c(r), r[2] + 0.3, r[3] + 0.3, [keys[0]], shadow=False)
+use(keys[0], KEY)
 r = L['synthkeys'][0]
 shoot('synthkey', rect_c(r)[0], DY + rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
 shoot('knob', kx_, ky_, kr * 2 + 0.3, kr * 2 + 0.3, [knob], shadow=False)

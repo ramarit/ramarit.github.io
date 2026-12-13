@@ -10,18 +10,7 @@ const isContact = path.startsWith('/contact')
 
 <header class="site-header">
   <a href="/" class="logo" aria-label="Ryan Amarit, home" data-magnetic>
-    <!-- The mark, bevelled: a lit edge on the top left and a shaded one on the bottom right, each
-         a sliver of the shape left over when a shifted copy is cut from it (crisp at any size). -->
-    <svg class="logo-mark" viewBox={markBox} aria-hidden="true">
-      <defs>
-        <path id="ra-d" d={markD}></path>
-        <mask id="ra-tl" maskUnits="userSpaceOnUse"><use href="#ra-d" fill="#fff"></use><use href="#ra-d" fill="#000" transform="translate(8 8)"></use></mask>
-        <mask id="ra-br" maskUnits="userSpaceOnUse"><use href="#ra-d" fill="#fff"></use><use href="#ra-d" fill="#000" transform="translate(-8 -8)"></use></mask>
-      </defs>
-      <use href="#ra-d" class="ra-face"></use>
-      <use href="#ra-d" class="ra-shade" mask="url(#ra-br)"></use>
-      <use href="#ra-d" class="ra-lit" mask="url(#ra-tl)"></use>
-    </svg>
+    <svg class="logo-mark" viewBox={markBox} aria-hidden="true"><path d={markD}></path></svg>
 
   </a>
   <nav class="nav" aria-label="Main">

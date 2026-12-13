@@ -241,13 +241,23 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     strike([...document.querySelectorAll('[data-work-card], .nav a')].indexOf(card) + 2)
   })
 
-  // The volume knob: drag up and down, or arrow keys.
+  // The volume knob: drag up and down, the wheel, or arrow keys. Its scale is printed 0 to 11,
+  // and it goes to eleven: 10 is the old full volume, 11 is one louder.
   if (knob) {
     const show = () => {
       const v = music.volume
-      knob.style.setProperty('--turn', `${(-135 + v * 270).toFixed(1)}deg`)
-      knob.setAttribute('aria-valuetext', `${Math.round(v * 100)}%`)
+      const eleven = v > 1.09
+      knob.style.setProperty('--turn', `${(-148.5 + v * 270).toFixed(1)}deg`)
+      knob.setAttribute('aria-valuetext', eleven ? 'Eleven. One louder.' : `${(v * 10).toFixed(1).replace('.0', '')} of 11`)
       knob.setAttribute('aria-valuenow', String(Math.round(v * 100)))
+      const was = 'eleven' in knob.dataset
+      knob.toggleAttribute('data-eleven', eleven)
+      knob.closest('.deck-main')?.toggleAttribute('data-eleven', eleven)
+      if (eleven && !was) track('deck_eleven')
+    }
+    const step = (by: number) => {
+      music.volume += by
+      show()
     }
     show()
     let drag: { y: number; v: number } | null = null
@@ -264,12 +274,24 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       show()
     })
     knob.addEventListener('pointerup', () => (drag = null))
+    // The wheel turns it a notch per gesture tick; a trackpad's flurry of small deltas is gathered.
+    let wheel = 0
+    knob.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault()
+        wheel += e.deltaY
+        if (Math.abs(wheel) < 40) return
+        step(-Math.sign(wheel) * 0.04)
+        wheel = 0
+      },
+      { passive: false },
+    )
     knob.addEventListener('keydown', (e) => {
-      const step = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.05 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -0.05 : 0
-      if (!step) return
+      const by = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.05 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -0.05 : 0
+      if (!by) return
       e.preventDefault()
-      music.volume += step
-      show()
+      step(by)
     })
   }
 

@@ -76,24 +76,29 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
     const voices = [...new Set(ring.loops.map((i) => cap(views[i].voice)))].join(' + ')
     return `Your loop · ${ring.loops.length} ${ring.loops.length === 1 ? 'note' : 'notes'} · ${voices} · every ${first.period.toFixed(1)} s`
   }
+  const playing = () => rings.filter((r) => views[r.loops[0]]?.active).length
   const read = () => {
     if (!readout) return
     const text =
-      hover >= 0 && rings[hover]
-        ? describe(rings[hover])
-        : `${rings.filter((r) => views[r.loops[0]]?.active).length} of ${rings.length} playing`
+      hover >= 0 && rings[hover] ? describe(rings[hover]) : ''
     if (readout.textContent !== text) readout.textContent = text
   }
 
-  canvas.addEventListener('pointermove', (e) => {
+  const ringAt = (e: MouseEvent) => {
     const box = canvas.getBoundingClientRect()
     const { half, inner, step } = geometry()
     const d = Math.hypot(e.clientX - box.left - half, e.clientY - box.top - half)
     const ring = Math.round((d - inner) / step)
-    hover = ring >= 0 && ring < rings.length ? ring : -1
+    return ring >= 0 && ring < rings.length && Math.abs(d - radius(ring)) < Math.max(4, step * 0.6) ? ring : -1
+  }
+  canvas.addEventListener('pointermove', (e) => {
+    hover = ringAt(e)
+    canvas.style.cursor = hover >= 0 ? 'pointer' : ''
   })
   canvas.addEventListener('pointerleave', () => (hover = -1))
-  canvas.addEventListener('click', () => {
+  canvas.addEventListener('click', (e) => {
+    // From the click itself: on touch there was no hover before the tap.
+    hover = ringAt(e)
     const ring = rings[hover]
     if (!ring) return
     const next = VOICES[(VOICES.indexOf(views[ring.loops[0]].voice) + 1) % VOICES.length]
@@ -118,13 +123,30 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
     ctx.clearRect(0, 0, size, size)
     ctx.lineCap = 'round'
 
-    // The line where the score's notes sound.
+    // The line where the score's notes sound, with a marker at its head.
     ctx.strokeStyle = '#e9e7e122'
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(half, half - radius(0) + 6)
-    ctx.lineTo(half, 2)
+    ctx.lineTo(half, 6)
     ctx.stroke()
+    ctx.fillStyle = '#d4ff3a'
+    ctx.beginPath()
+    ctx.moveTo(half - 4, 0)
+    ctx.lineTo(half + 4, 0)
+    ctx.lineTo(half, 6)
+    ctx.closePath()
+    ctx.fill()
+
+    // In the middle: how many loops are playing now.
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = '#f2efe8'
+    ctx.font = `700 ${Math.round(radius(0) * 0.8)}px 'Bricolage Grotesque', system-ui, sans-serif`
+    ctx.fillText(String(playing()), half, half + radius(0) * 0.12)
+    ctx.fillStyle = '#f2efe880'
+    ctx.font = `${Math.max(9, Math.round(radius(0) * 0.2))}px 'JetBrains Mono', monospace`
+    ctx.fillText(`of ${rings.length} playing`, half, half + radius(0) * 0.5)
 
     // Notes that just sounded (a loop finished a lap): flare, and a ripple where it sounded.
     loops.forEach((v, i) => {
@@ -145,9 +167,9 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
       const glow = Math.max(...ring.loops.map((i) => flare[i]))
       const lit = hover === k ? 1 : 0
       const c = colour(first.voice)
-      ctx.globalAlpha = Math.min(1, (first.active ? 0.2 : 0.06) + glow * 0.6 + lit * 0.5)
+      ctx.globalAlpha = Math.min(1, (first.active ? 0.35 : 0.035) + glow * 0.5 + lit * 0.5)
       ctx.strokeStyle = c
-      ctx.lineWidth = 1 + glow * 1.5
+      ctx.lineWidth = (first.active ? 1.25 : 0.5) + glow * 1.5
       ctx.setLineDash(ring.take >= 0 ? [2, 4] : [])
       ctx.beginPath()
       ctx.arc(half, half, r, 0, TAU)
@@ -193,6 +215,16 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
       ctx.arc(half + Math.cos(angle) * r, half + Math.sin(angle) * r, first.active ? 2.6 + glow * 2 : 1.6, 0, TAU)
       ctx.fill()
       ctx.shadowBlur = 0
+      if (lit) {
+        // The hovered ring names its note beside the dot.
+        ctx.globalAlpha = 1
+        ctx.fillStyle = '#f2efe8'
+        ctx.font = `11px 'JetBrains Mono', monospace`
+        ctx.textAlign = Math.cos(angle) < 0 ? 'right' : 'left'
+        ctx.textBaseline = 'middle'
+        const off = Math.cos(angle) < 0 ? -9 : 9
+        ctx.fillText(first.note, half + Math.cos(angle) * r + off, half + Math.sin(angle) * r)
+      }
     })
 
     for (let k = ripples.length - 1; k >= 0; k--) {
@@ -202,11 +234,17 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
         ripples.splice(k, 1)
         continue
       }
-      ctx.globalAlpha = (1 - p.age / 1.6) * 0.7
+      // A short radial tick that flashes where the note sounded (circles read as more rings).
+      const t = p.age / 1.6
+      const dx = p.x - half
+      const dy = p.y - half
+      const len = Math.hypot(dx, dy) || 1
+      ctx.globalAlpha = (1 - t) * 0.85
       ctx.strokeStyle = p.c
-      ctx.lineWidth = 1
+      ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.arc(p.x, p.y, 3 + p.age * 26, 0, TAU)
+      ctx.moveTo(p.x + (dx / len) * 4, p.y + (dy / len) * 4)
+      ctx.lineTo(p.x + (dx / len) * (10 + t * 8), p.y + (dy / len) * (10 + t * 8))
       ctx.stroke()
     }
     ctx.globalAlpha = 1

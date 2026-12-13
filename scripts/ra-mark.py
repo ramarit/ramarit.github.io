@@ -9,7 +9,8 @@ OUT = os.environ.get('OUT', '/tmp/ra'); MODE = os.environ.get('MODE', 'sil'); RE
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 S = 0.1  # units per favicon pixel
-D = float(os.environ.get('DEPTH', '0.55'))
+# Renders are a plate (about 14% of the letter height deep); the outline checks don't care.
+D = float(os.environ.get('DEPTH', '0.28' if MODE in ('beauty', 'turn') else '0.55'))
 def P(x, y): return ((x - 16) * S, -(y - 16) * S)
 def box(name, x0, y0, x1, y1, d=D, z=0):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
@@ -72,33 +73,59 @@ if MODE in ('beauty', 'turn'):
     except Exception: pass
     sc.cycles.samples = 256; sc.cycles.use_denoising = True
     sc.view_settings.view_transform = 'AgX'
-    FIN = os.environ.get('FINISH', 'graphite')
-    m = bpy.data.materials.new('fin'); m.use_nodes = True; N = m.node_tree.nodes; Lk = m.node_tree.links
-    bs = N['Principled BSDF']
-    base = {'graphite': (0.085, 0.088, 0.094), 'lime': (0.62, 1.0, 0.03), 'silver': (0.8, 0.8, 0.82)}[FIN]
-    bs.inputs['Base Color'].default_value = (*base, 1)
-    # Lime is anodised: a coloured coat over the metal, so it keeps its colour instead of mirroring.
-    bs.inputs['Metallic'].default_value = 0.35 if FIN == 'lime' else 1.0
-    if FIN == 'lime':
-        bs.inputs['Coat Weight'].default_value = 0.6; bs.inputs['Coat Roughness'].default_value = 0.18
-    bs.inputs['Roughness'].default_value = 0.3 if FIN != 'lime' else 0.36
-    bv = N.new('ShaderNodeBevel'); bv.inputs['Radius'].default_value = 0.035; bv.samples = 16
-    bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.05; bp.inputs['Distance'].default_value = 0.002
-    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 900
-    Lk.new(nz.outputs['Fac'], bp.inputs['Height']); Lk.new(bv.outputs['Normal'], bp.inputs['Normal']); Lk.new(bp.outputs['Normal'], bs.inputs['Normal'])
-    mark.data.materials.append(m)
+    # One family with the player: a dark anodised aluminium face, a polished chamfer, and side
+    # walls lacquered in the theme's accent (ACCENT=lime for dark, indigo for the light theme).
+    # View transform Standard, so the lacquer lands on the brand colour rather than AgX's take on it.
+    sc.view_settings.view_transform = 'Standard'
+    ACC = os.environ.get('ACCENT', 'lime')
+    acc = {'lime': (0.658, 1.0, 0.0423), 'indigo': (0.0685, 0.0452, 1.0)}[ACC]
+    def pm(name, base, rough, metal, coat=0.0, emit=0.0, grain=0, aniso=0.0):
+        m = bpy.data.materials.new(name); m.use_nodes = True; N = m.node_tree.nodes; Lk = m.node_tree.links
+        bs = N['Principled BSDF']
+        bs.inputs['Base Color'].default_value = (*base, 1); bs.inputs['Roughness'].default_value = rough
+        bs.inputs['Metallic'].default_value = metal
+        if coat: bs.inputs['Coat Weight'].default_value = coat; bs.inputs['Coat Roughness'].default_value = 0.16
+        if emit: bs.inputs['Emission Color'].default_value = (*base, 1); bs.inputs['Emission Strength'].default_value = emit
+        if aniso: bs.inputs['Anisotropic'].default_value = aniso
+        if grain:
+            bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.12; bp.inputs['Distance'].default_value = 0.001
+            nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = grain; nz.inputs['Detail'].default_value = 2
+            Lk.new(nz.outputs['Fac'], bp.inputs['Height']); Lk.new(bp.outputs['Normal'], bs.inputs['Normal'])
+        return m
+    FACE = pm('face', (0.055, 0.057, 0.062), 0.36, 1.0, grain=2600)
+    POLISH = pm('polish', (0.92, 0.92, 0.94), 0.08, 1.0)
+    ACCENT_M = pm('accent', acc, 0.28, 0.0, coat=1.0, emit=0.22)
+    # Bake the booleans into one solid, then chamfer the edges round its face and back.
+    dg = bpy.context.evaluated_depsgraph_get()
+    solid = bpy.data.objects.new('solid', bpy.data.meshes.new_from_object(mark.evaluated_get(dg)))
+    sc.collection.objects.link(solid)
+    mark.hide_render = True
+    # Slots first: clearing them later would reset every face's index.
+    solid.data.materials.clear()
+    for mm in (FACE, POLISH, ACCENT_M): solid.data.materials.append(mm)
+    bm = bmesh.new(); bm.from_mesh(solid.data); bm.normal_update()
+    flat = lambda f: abs(f.normal.z) > 0.99
+    rim = [e for e in bm.edges if len(e.link_faces) == 2 and sum(flat(f) for f in e.link_faces) == 1]
+    res = bmesh.ops.bevel(bm, geom=rim, offset=0.04, segments=3, profile=0.5, affect='EDGES', clamp_overlap=True)
+    chamfer = set(res['faces']); bm.normal_update()
+    for f in bm.faces:
+        f.material_index = 1 if f in chamfer else (0 if flat(f) else 2)
+        f.smooth = f in chamfer or abs(f.normal.z) < 0.2
+    # Each surface shades on its own: split where the material changes, and at sharp corners.
+    def sharp(e):
+        if len(e.link_faces) != 2: return False
+        a, b = e.link_faces
+        return a.material_index != b.material_index or a.normal.angle(b.normal, 0) > math.radians(35)
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if sharp(e)])
+    bm.to_mesh(solid.data); bm.free()
+    FIN = ACC
     if MODE == 'turn':
-        # Upright, centred on its own middle, as one solid (booleans baked) so it can spin.
+        # Upright, centred on its own middle, so it can spin.
         from mathutils import Matrix
-        dg = bpy.context.evaluated_depsgraph_get()
-        solid = bpy.data.objects.new('solid', bpy.data.meshes.new_from_object(mark.evaluated_get(dg)))
-        sc.collection.objects.link(solid)
-        mark.hide_render = True
         vs = [v.co.copy() for v in solid.data.vertices]
         c = Vector(((min(v.x for v in vs) + max(v.x for v in vs)) / 2, (min(v.y for v in vs) + max(v.y for v in vs)) / 2, -D / 2))
         solid.data.transform(Matrix.Translation(-c))
         solid.data.transform(Matrix.Rotation(math.pi / 2, 4, 'X'))
-        solid.data.materials.clear(); solid.data.materials.append(m)
     # floor: the site's near-black, catching a soft shadow and a faint reflection
     fl = box('floor', -200, -200, 232, 232, d=0.1, z=-D)
     if MODE == 'turn': fl.hide_render = True
@@ -110,13 +137,16 @@ if MODE in ('beauty', 'turn'):
         ob = bpy.data.objects.new(name, ld); sc.collection.objects.link(ob); ob.location = loc
         ob.rotation_euler = (Vector((0, 0, 0)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     area('key', (-4, -3, 6), 5, 900, 2.5)
-    area('rim', (4, 5, 3), 6, 700, 1.2)
+    area('rim', (4, 5, 3), 6, 420, 1.2)
     area('top', (0, 0, 9), 8, 500)
+    if MODE == 'turn':
+        area('front', (-3.5, -8, 2.5), 6, 650, 3)
+        area('side', (6, -3, 1.5), 4, 380, 4)
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.02, 0.02, 0.022, 1)
+    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.075, 0.075, 0.08, 1)
     sc.render.film_transparent = MODE == 'turn'
     cam_d.type = 'PERSP'; cam_d.lens = 85
-    cam.location = (3.4, -8.4, 5.9)
+    cam.location = (3.4, -8.6, 3.9)
     cam.rotation_euler = (Vector((0.05, 0.05, -0.15)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
     sc.render.resolution_x = 1200; sc.render.resolution_y = 800
     if MODE == 'turn':
