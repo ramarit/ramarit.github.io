@@ -393,11 +393,10 @@ img {
     width: min(22rem, calc(100dvh - 12rem));
   }
 }
-@media not ((min-width: 1000px) and (min-aspect-ratio: 4/3)) {
-  .deck {
-    overflow-y: auto;
-    padding-block: 1rem;
-  }
+.deck {
+  /* Nothing can end up out of reach: if it all doesn't fit, the lightbox scrolls. */
+  overflow-y: auto;
+  padding-block: 1rem;
 }
 .deck-orrery {
   position: relative;
@@ -928,9 +927,9 @@ img {
   text-align: center;
 }
 .deck-credits {
-  max-width: 22rem;
-  margin: 0;
-  font-size: 0.68rem;
+  margin: 0.9rem auto 0;
+  padding: 0 0.5rem;
+  font-size: 0.66rem;
   line-height: 1.5;
   color: #e9e7e166;
   text-align: center;
