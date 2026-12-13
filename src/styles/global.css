@@ -429,23 +429,9 @@ img {
   text-align: center;
   pointer-events: none;
 }
-.deck-loops-head {
-  display: grid;
-  gap: 0.5rem;
-  justify-items: center;
-}
-.deck-loops-head .eyebrow {
-  margin: 0;
-}
 .deck-loops-title {
   margin: 0;
-  font-family: var(--display);
-  font-variation-settings: 'wdth' 85, 'opsz' 96;
-  font-size: clamp(1.4rem, 2.2vw, 1.9rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  text-align: center;
+  font-weight: 400;
 }
 .deck-legend {
   display: flex;
@@ -716,36 +702,27 @@ img {
   gap: 0.6rem;
   width: 100%;
 }
-.deck-rec,
 .deck-clear {
   min-height: 2.5rem;
-}
-.deck-clear {
   color: var(--ink-soft);
 }
-.deck-rec-dot {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
-  background: #ff5d3a;
+.deck-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-.deck-rec[aria-pressed='true'] {
-  border-color: #ff5d3a;
-  background: color-mix(in oklab, #ff5d3a 16%, var(--bg));
+/* The Rec key: a red dot printed on the cap; engaged, its lamp is red and blinks. */
+.deck-rec-glyph {
+  fill: #d8402a;
 }
-.deck-rec[aria-pressed='true'] .deck-rec-dot {
-  box-shadow: 0 0 0.7rem #ff5d3a;
+.deck-key[data-deck-key='rec'][aria-pressed='true']::after {
+  background: #ff4a2e;
+  box-shadow: 0 0 calc(0.18 * var(--u)) #ff4a2e;
   animation: rec-blink 1s steps(2) infinite;
 }
 @keyframes rec-blink {
   50% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
-}
-.deck-rec:focus-visible,
-.deck-clear:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .deck-rec-status {
   flex-basis: 100%;
@@ -965,6 +942,9 @@ img {
   padding: 0 0.5rem;
   font-size: 0.66rem;
   text-wrap: balance;
+}
+.deck-credits span {
+  display: block;
   line-height: 1.5;
   color: #f2efe866;
   text-align: center;

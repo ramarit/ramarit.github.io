@@ -128,8 +128,10 @@ cass = {'x': cx_bay, 'y': 1.2, 'w': 8.8, 'h': 3.9}
 L['window'] = [cass['x'] - 2.9, 0.1, 5.8, 1.55]
 L['reels'] = [[cass['x'] - 2.05, 0.875, 0.72], [cass['x'] + 2.05, 0.875, 0.72]]
 L['label'] = [cass['x'] - 4.0, 2.05, 8.0, 0.95]
-kw, kg = (7.4 - 0.3 - 0.3) / 3, 0.15
-L['keyrects'] = [[-7.2 + 0.15 + i * (kw + kg) - 0 , -4.05, kw - kg * 2 / 3, 1.9] for i in range(3)]
+# Four transport keys: Record, Play, Stop, Synth.
+NKEYS, kg = 4, 0.15
+kw = (7.4 - 0.3 - kg * (NKEYS - 1)) / NKEYS
+L['keyrects'] = [[-7.2 + 0.15 + i * (kw + kg), -4.05, kw, 1.9] for i in range(NKEYS)]
 # drawer (synth): its own slab, drawn below the deck
 L['drawer'] = [-7.6, -4.3, 15.2, 4.3]  # in its own frame, top at y=0 of drawer space
 NK = 7

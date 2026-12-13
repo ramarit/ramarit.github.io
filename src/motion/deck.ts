@@ -55,15 +55,14 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   music.onNote((voice) => (flash[voice] = 1))
 
   // One key, sounded and shown: from the drawer, the keyboard or the page.
-  const rec = dialog.querySelector<HTMLButtonElement>('[data-rec]')
-  const recLabel = dialog.querySelector<HTMLElement>('[data-rec-label]')
+  const rec = dialog.querySelector<HTMLButtonElement>('[data-deck-rec]')
   const clear = dialog.querySelector<HTMLButtonElement>('[data-clear]')
   const status = dialog.querySelector<HTMLElement>('[data-added]')
   const say = (text: string) => status && (status.textContent = text)
   const showRec = () => {
     const on = music.recording
     rec?.setAttribute('aria-pressed', String(on))
-    if (recLabel) recLabel.textContent = on ? 'Stop and loop it' : 'Record a loop'
+    rec?.setAttribute('aria-label', on ? 'Stop recording and loop it' : 'Record a loop')
     const takes = new Set(music.loops().filter((l) => l.user).map((l) => l.take)).size
     if (clear) clear.hidden = !takes
   }
@@ -75,7 +74,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     say(
       kept
         ? `Looping: ${takes} ${takes === 1 ? 'loop' : 'loops'} of yours. Record another to layer it.`
-        : 'Nothing played, nothing kept. Try again with the synth keys.',
+        : 'Nothing played, nothing kept. Press Rec and play the synth keys.',
     )
   }
   rec?.addEventListener('click', async () => {
@@ -84,12 +83,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     setSynth(true)
     music.beginTake()
     showRec()
-    say('Recording… play the keys (A–J), then press again to loop it.')
+    say('Recording… play the synth (or A–J), then press Rec again to loop it.')
   })
   clear?.addEventListener('click', () => {
     music.clearAdded()
     showRec()
-    say('Cleared. Play a phrase on the synth; it loops when you stop.')
+    say('Cleared. Press Rec, play a phrase on the synth, press Rec again: it loops.')
   })
   dialog.addEventListener('close', endTake)
 

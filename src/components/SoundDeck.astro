@@ -23,6 +23,7 @@ const meter = L.meter
 const brand: R = [L.deck[0] + 0.8, bay[1] + bay[3] + 0.25, 15.2 - 1.6, 1.0]
 const channels = ['Piano', 'Glass', 'Cello', 'Choir']
 const keys = [
+  { id: 'rec', label: 'Rec' },
   { id: 'play', label: 'Play' },
   { id: 'stop', label: 'Stop' },
   { id: 'synth', label: 'Synth' },
@@ -135,14 +136,15 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
             data-deck-key={keys[i].id}
             {...{ [`data-deck-${keys[i].id}`]: '' }}
             aria-pressed="false"
-            autofocus={i === 0}
+            autofocus={i === 1}
             style={at(pad(r, 0.15))}
           >
             <img src="/deck/key.webp" alt="" />
             <span class="deck-key-glyph" aria-hidden="true">
-              {i === 0 && <svg viewBox="0 0 20 20"><path d="M7 5v10l8-5z" fill="currentColor" /></svg>}
-              {i === 1 && <svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="0.8" fill="currentColor" /></svg>}
-              {i === 2 && (
+              {i === 0 && <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="4.5" class="deck-rec-glyph" /></svg>}
+              {i === 1 && <svg viewBox="0 0 20 20"><path d="M7 5v10l8-5z" fill="currentColor" /></svg>}
+              {i === 2 && <svg viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="0.8" fill="currentColor" /></svg>}
+              {i === 3 && (
                 <svg viewBox="0 0 20 20">
                   <path d="M3 6h14v9H3zM7 6v5M10 6v5M13 6v5" fill="none" stroke="currentColor" stroke-width="1.3" />
                 </svg>
@@ -161,32 +163,25 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
   </div>
     <!-- Credit for the recorded instruments (required by Salamander's CC BY licence). -->
     <p class="deck-credits">
-      Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
-      Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) ·
-      Cello, glockenspiel: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
-      Versilian Studios (CC0)
+      <span>Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
+      Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
+      <span>Cello, glockenspiel: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
+      Versilian Studios (CC0)</span>
     </p>
   </div>
 
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
        loop's period; the note sounds as it crosses the top. -->
   <aside class="deck-loops" aria-labelledby="loops-title">
-    <header class="deck-loops-head">
-      <p class="eyebrow">Sound</p>
-      <h2 class="deck-loops-title" id="loops-title">Loops, none the same length</h2>
-    </header>
+    <h2 class="eyebrow deck-loops-title" id="loops-title">Loops</h2>
     <div class="deck-orrery">
       <canvas data-orrery aria-hidden="true"></canvas>
       <p class="deck-orrery-read mono" data-orrery-read aria-live="polite"></p>
     </div>
-    <!-- Recording: a take loops at the length it was played, layered over the others. -->
+    <!-- Recording (from the deck's Rec key): a take loops at the length it was played. -->
     <div class="deck-record">
-      <button type="button" class="btn deck-rec" data-rec aria-pressed="false">
-        <span class="deck-rec-dot" aria-hidden="true"></span>
-        <span data-rec-label>Record a loop</span>
-      </button>
-      <button type="button" class="btn deck-clear" data-clear hidden>Clear yours</button>
-      <p class="deck-rec-status" data-added aria-live="polite">Play a phrase on the synth; it loops when you stop.</p>
+      <p class="deck-rec-status" data-added aria-live="polite">Press Rec, play a phrase on the synth, press Rec again: it loops.</p>
+      <button type="button" class="btn deck-clear" data-clear hidden>Clear your loops</button>
     </div>
     <ul class="deck-legend mono" aria-label="Instruments">
       <li style="--c: var(--v-piano)">Piano</li>
