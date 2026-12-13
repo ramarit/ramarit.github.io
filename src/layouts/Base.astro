@@ -3,6 +3,7 @@ import { ClientRouter } from 'astro:transitions'
 import '../styles/global.css'
 import { site } from '../content/site'
 import Header from '../components/Header.astro'
+import SoundDeck from '../components/SoundDeck.astro'
 import Footer from '../components/Footer.astro'
 
 interface Props {
@@ -104,6 +105,7 @@ const personLd = {
       <span></span><span></span><span></span><span></span><span></span>
     </div>
     <div class="cursor" aria-hidden="true" transition:persist="cursor"></div>
+    <div transition:persist="deck"><SoundDeck /></div>
     <Header />
     <div id="smooth-wrapper">
       <div id="smooth-content">

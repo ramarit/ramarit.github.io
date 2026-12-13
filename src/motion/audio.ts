@@ -9,6 +9,9 @@ let instance: Soundtrack | null = null
 
 export function ensureSoundtrack(): Soundtrack {
   instance ??= createSoundtrack()
+  // In development, the live instance is reachable for tests and tuning (module reloads would
+  // otherwise hand a test a fresh, silent copy).
+  if (import.meta.env.DEV) (window as Window & { __soundtrack?: Soundtrack }).__soundtrack = instance
   return instance
 }
 

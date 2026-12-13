@@ -21,10 +21,18 @@ export interface Soundtrack {
   pluck(x?: number): void
   /** 0..1 current output loudness, for visuals. */
   level(): number
+  /** The listener's volume, 0..1 (scales the master). */
+  volume: number
+  /** How present each voice is right now, 0..1. */
+  mix(): Record<VoiceName, number>
+  /** Seconds of music played so far (the deck's tape counter). */
+  elapsed(): number
+  /** Called as each looped note sounds, with its voice. Returns an unsubscribe. */
+  onNote(fn: (voice: VoiceName) => void): () => void
   destroy(): void
 }
 
-type VoiceName = 'piano' | 'glass' | 'cello' | 'choir'
+export type VoiceName = 'piano' | 'glass' | 'cello' | 'choir'
 type Voice = (ctx: AudioContext, out: AudioNode, freq: number, t: number, vel: number) => void
 
 interface Loop {
@@ -47,9 +55,9 @@ interface Loop {
 // the same period.
 const LOOPS: Loop[] = [
   // Ambient elsewhere: very quiet, three loops.
-  { voice: 'piano', note: 66, period: 21.7, offset: 2.0, stage: -1, ambient: true, vel: 0.45 }, // F#4
-  { voice: 'glass', note: 76, period: 28.3, offset: 9.0, stage: -1, ambient: true, vel: 0.4 }, // E5
-  { voice: 'piano', note: 74, period: 33.1, offset: 16.0, stage: -1, ambient: true, vel: 0.4 }, // D5
+  { voice: 'piano', note: 66, period: 21.7, offset: 0.9, stage: -1, ambient: true, vel: 0.8 }, // F#4
+  { voice: 'glass', note: 76, period: 28.3, offset: 3.5, stage: -1, ambient: true, vel: 0.7 }, // E5
+  { voice: 'piano', note: 74, period: 33.1, offset: 7.0, stage: -1, ambient: true, vel: 0.7 }, // D5
 
   // 0 Sketch: piano alone, sparse.
   { voice: 'piano', note: 66, period: 19.3, offset: 1.5, stage: 0, vel: 0.8 }, // F#4
@@ -88,7 +96,8 @@ const SPARKLE = [69, 71, 73, 74, 76, 78, 80, 81, 83, 85, 86, 88] // A4 .. E6
 const VOICE_TRIM: Record<VoiceName, number> = { piano: 1, glass: 0.85, cello: 0.7, choir: 0.6 }
 const VOICES: VoiceName[] = ['piano', 'glass', 'cello', 'choir']
 
-const MASTER_GAIN = 0.18
+// Loud enough to hear on laptop speakers; the compressor ahead of it keeps the busiest stage clean.
+const MASTER_GAIN = 1.4
 const LOWPASS_BASE = 2800
 const LOWPASS_OPEN = 7000
 const LOOKAHEAD = 1.5 // seconds of notes scheduled ahead
@@ -270,6 +279,10 @@ export function createSoundtrack(): Soundtrack {
     nudge: () => {},
     pluck: () => {},
     level: () => 0,
+    volume: 0,
+    mix: () => ({ piano: 0, glass: 0, cello: 0, choir: 0 }),
+    elapsed: () => 0,
+    onNote: () => () => {},
     destroy: () => {},
   }
   if (typeof window === 'undefined') return inert
@@ -287,6 +300,8 @@ export function createSoundtrack(): Soundtrack {
   let samples: Float32Array<ArrayBuffer>
 
   let playing = false
+  let userVolume = 0.8
+  const listeners = new Set<(voice: VoiceName) => void>()
   let destroyed = false
   let stage = -1
   let timer = 0
@@ -370,6 +385,10 @@ export function createSoundtrack(): Soundtrack {
           // Skip notes already in the past (a long stall) and silenced loops.
           if (t < now - 0.05 || !active(l)) continue
           SYNTH[l.voice](ctx!, voiceGain[l.voice], midiFreq(l.note), Math.max(t, now), l.vel)
+          if (listeners.size) {
+            const voice = l.voice
+            window.setTimeout(() => listeners.forEach((fn) => fn(voice)), Math.max(0, (t - now) * 1000))
+          }
         }
       })
     }
@@ -415,8 +434,11 @@ export function createSoundtrack(): Soundtrack {
         playing = false
         return
       }
-      ramp(MASTER_GAIN, 2.5)
+      ramp(MASTER_GAIN * userVolume, 0.8)
       if (!timer) tick()
+      // An answer to the press, right away: two notes before the loops come in.
+      sparkle(0.3, 0.9)
+      window.setTimeout(() => playing && sparkle(0.62, 0.8), 450)
     },
     stop() {
       if (!playing || !ctx) return
@@ -469,7 +491,30 @@ export function createSoundtrack(): Soundtrack {
       smooth += (v - smooth) * (v > smooth ? 0.5 : 0.08)
       return smooth
     },
+    get volume() {
+      return userVolume
+    },
+    set volume(v: number) {
+      userVolume = Math.max(0, Math.min(1, v))
+      if (ctx && playing) {
+        master.gain.cancelScheduledValues(ctx.currentTime)
+        master.gain.setTargetAtTime(MASTER_GAIN * userVolume, ctx.currentTime, 0.05)
+      }
+    },
+    mix() {
+      const out = { piano: 0, glass: 0, cello: 0, choir: 0 } as Record<VoiceName, number>
+      if (ctx) for (const v of VOICES) out[v] = Math.min(1, voiceGain[v].gain.value / VOICE_TRIM[v])
+      return out
+    },
+    elapsed() {
+      return ctx ? ctx.currentTime : 0
+    },
+    onNote(fn) {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
     destroy() {
+      listeners.clear()
       destroyed = true
       playing = false
       window.clearTimeout(timer)

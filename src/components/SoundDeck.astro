@@ -1,0 +1,89 @@
+---
+// The soundtrack's player: a small tape deck in a lightbox. Opened from the header's play
+// button; the music itself is synthesised live (src/motion/sound.ts) and runs on when closed.
+const channels = ['Piano', 'Glass', 'Cello', 'Choir']
+---
+
+<dialog class="deck" data-deck aria-labelledby="deck-title">
+  <div class="deck-face">
+    <header class="deck-top">
+      <p class="deck-brand mono" id="deck-title">Systems music <span>for this site</span></p>
+      <button class="deck-close" type="button" data-deck-close aria-label="Close the player (the music keeps playing)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
+      </button>
+    </header>
+
+    <div class="deck-body">
+      <!-- The cassette: a hand-written label and two reels that turn with the music. -->
+      <div class="deck-tape" aria-hidden="true">
+        <p class="deck-label">systems music · after Brian Eno's <i>Music for Airports</i></p>
+        <div class="deck-window">
+          <svg class="deck-reel" data-reel viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="46" class="reel-tape"></circle>
+            <circle cx="50" cy="50" r="22" class="reel-hub"></circle>
+            <path d="M50 30v-8M67.3 60l6.9 4M32.7 60l-6.9 4" class="reel-spoke"></path>
+            <circle cx="50" cy="50" r="6" class="reel-pin"></circle>
+          </svg>
+          <span class="deck-path"></span>
+          <svg class="deck-reel" data-reel viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="30" class="reel-tape"></circle>
+            <circle cx="50" cy="50" r="22" class="reel-hub"></circle>
+            <path d="M50 30v-8M67.3 60l6.9 4M32.7 60l-6.9 4" class="reel-spoke"></path>
+            <circle cx="50" cy="50" r="6" class="reel-pin"></circle>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Level: a VU needle and a tape counter. -->
+      <div class="deck-meter" aria-hidden="true">
+        <svg viewBox="0 0 120 70" class="deck-vu">
+          <path d="M14 58a52 52 0 0 1 92 0" class="vu-scale"></path>
+          <path d="M84 24a52 52 0 0 1 22 34" class="vu-red"></path>
+          <g class="vu-ticks">
+            <path d="M20 46l5 3M33 33l4 4M48 25l2 5M60 22v6M72 25l-2 5M87 33l-4 4M100 46l-5 3"></path>
+          </g>
+          <text x="60" y="50" class="vu-label">VU</text>
+          <line x1="60" y1="64" x2="60" y2="16" class="vu-needle" data-needle></line>
+          <circle cx="60" cy="64" r="3.5" class="vu-pivot"></circle>
+        </svg>
+        <p class="deck-counter mono" data-counter>000</p>
+      </div>
+    </div>
+
+    <div class="deck-controls">
+      <div class="deck-keys" role="group" aria-label="Transport">
+        <button class="deck-key" type="button" data-deck-play aria-pressed="false" autofocus>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" fill="currentColor"></path></svg>
+          <span>Play</span>
+        </button>
+        <button class="deck-key" type="button" data-deck-stop>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1" fill="currentColor"></rect></svg>
+          <span>Stop</span>
+        </button>
+      </div>
+
+      <ul class="deck-channels" aria-label="Voices">
+        {
+          channels.map((name) => (
+            <li data-channel={name.toLowerCase()}>
+              <span class="deck-led" aria-hidden="true" />
+              <span class="mono">{name}</span>
+            </li>
+          ))
+        }
+      </ul>
+
+      <div class="deck-volume">
+        <div class="deck-knob" data-knob-volume role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80">
+          <span class="deck-knob-mark" aria-hidden="true"></span>
+        </div>
+        <span class="mono">Vol</span>
+      </div>
+    </div>
+
+    <p class="deck-note">
+      Each note loops at its own length, so they drift in and out of phase and the music never repeats. It
+      follows the page: scroll through Process and a voice joins at every stage.
+    </p>
+  </div>
+</dialog>

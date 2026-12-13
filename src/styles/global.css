@@ -312,29 +312,365 @@ img {
   background: color-mix(in oklab, currentColor 12%, transparent);
 }
 
-/* The sound button: its waves breathe while the music plays. */
+/* The sound button: a play triangle until the music starts, then three bars that bob. */
 .sound-toggle {
   margin-right: 0.25rem;
 }
-.sound-wave {
-  opacity: 0.35;
-  transition: opacity 0.3s;
+.sound-bars {
+  display: none;
 }
-:root[data-sound='on'] .sound-wave {
-  opacity: 1;
-  animation: sound-breathe 2.6s ease-in-out infinite;
+:root[data-sound='on'] .sound-play {
+  display: none;
 }
-:root[data-sound='on'] .sound-wave-2 {
-  animation-delay: 0.4s;
+:root[data-sound='on'] .sound-bars {
+  display: inline;
 }
-@keyframes sound-breathe {
-  50% {
-    opacity: 0.3;
+.sound-bars rect {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sound-bob 1.1s ease-in-out infinite alternate;
+}
+.sound-bars rect:nth-child(2) {
+  animation-delay: -0.4s;
+}
+.sound-bars rect:nth-child(3) {
+  animation-delay: -0.75s;
+}
+@keyframes sound-bob {
+  from {
+    transform: scaleY(0.35);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-sound='on'] .sound-wave {
+  .sound-bars rect {
     animation: none;
+  }
+}
+
+/* ── The soundtrack player: a tape deck in a lightbox ───── */
+.deck {
+  --deck-face: color-mix(in oklab, var(--bg) 88%, var(--ink) 12%);
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  overflow: visible;
+}
+.deck::backdrop {
+  background: color-mix(in oklab, var(--bg) 55%, transparent);
+  backdrop-filter: blur(10px) saturate(0.8);
+}
+.deck[open] {
+  animation: deck-in 0.5s cubic-bezier(0.2, 0.9, 0.2, 1.05);
+}
+.deck[open]::backdrop {
+  animation: deck-fade 0.4s ease;
+}
+@keyframes deck-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) rotateX(14deg) scale(0.96);
+  }
+}
+@keyframes deck-fade {
+  from {
+    opacity: 0;
+  }
+}
+.deck-face {
+  position: relative;
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.1rem 1.25rem 1.25rem;
+  border-radius: 1.1rem;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 2px, color-mix(in oklab, var(--ink) 3%, transparent) 2px 3px),
+    linear-gradient(180deg, color-mix(in oklab, var(--deck-face) 92%, var(--ink) 8%), var(--deck-face));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent),
+    inset 0 -2px 0 color-mix(in oklab, #000 30%, transparent),
+    0 30px 80px -20px #000a,
+    0 0 0 1px color-mix(in oklab, var(--ink) 10%, transparent);
+}
+.deck-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.deck-brand {
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.deck-brand span {
+  color: var(--ink-soft);
+}
+.deck-close {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: -0.5rem -0.5rem -0.5rem 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.deck-close svg {
+  width: 1.1rem;
+}
+.deck-close:hover {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+.deck-body {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  align-items: stretch;
+}
+/* The cassette, recessed into the face. */
+.deck-tape {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.7rem 0.8rem 0.8rem;
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--bg) 80%, #000 20%);
+  box-shadow: inset 0 2px 6px #0008;
+}
+.deck-label {
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.25rem;
+  background: #ece6d6;
+  color: #2a2722;
+  font-family: 'Caveat', 'Bradley Hand', 'Segoe Print', cursive;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  transform: rotate(-0.6deg);
+  box-shadow: inset 0 -1px 0 #0002;
+}
+.deck-window {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  background: #0d0d0f;
+  box-shadow: inset 0 1px 4px #000;
+}
+.deck-reel {
+  width: 3.6rem;
+  height: 3.6rem;
+  transform-origin: 50% 50%;
+}
+.reel-tape {
+  fill: #3a2a20;
+}
+.reel-hub {
+  fill: #d9d4c7;
+}
+.reel-spoke {
+  stroke: #0d0d0f;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.reel-pin {
+  fill: #0d0d0f;
+}
+.deck-path {
+  height: 2px;
+  margin-top: 1.6rem;
+  background: #3a2a20;
+}
+/* The VU meter: a cream face with a needle. */
+.deck-meter {
+  display: grid;
+  gap: 0.5rem;
+  align-content: space-between;
+  width: 8.5rem;
+}
+.deck-vu {
+  width: 100%;
+  border-radius: 0.45rem;
+  background: linear-gradient(180deg, #f3ecd8, #e0d6bb);
+  box-shadow: inset 0 2px 6px #0005;
+}
+.vu-scale,
+.vu-red {
+  fill: none;
+  stroke-width: 2.5;
+}
+.vu-scale {
+  stroke: #2a2722;
+}
+.vu-red {
+  stroke: #c8402c;
+  stroke-width: 4;
+}
+.vu-ticks path {
+  stroke: #2a2722;
+  stroke-width: 1.4;
+}
+.vu-label {
+  fill: #2a2722;
+  font: 600 9px/1 ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-anchor: middle;
+}
+.vu-needle {
+  stroke: #1d1b18;
+  stroke-width: 1.6;
+  transform: rotate(-48deg);
+  transform-origin: 60px 64px;
+}
+.vu-pivot {
+  fill: #1d1b18;
+}
+.deck-counter {
+  justify-self: end;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.25rem;
+  background: #0d0d0f;
+  color: var(--accent, #c6f432);
+  font-size: 0.85rem;
+  letter-spacing: 0.2em;
+  box-shadow: inset 0 1px 3px #000;
+}
+.deck-controls {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1rem;
+  align-items: center;
+}
+.deck-keys {
+  display: flex;
+  gap: 0.35rem;
+}
+/* Piano keys: chunky, and they stay down while engaged. */
+.deck-key {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  width: 3.4rem;
+  padding: 0.55rem 0 0.4rem;
+  border: 0;
+  border-radius: 0.4rem 0.4rem 0.55rem 0.55rem;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--ink) 16%, var(--deck-face)), var(--deck-face));
+  color: var(--ink);
+  font: 500 0.6rem/1 ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    0 4px 0 color-mix(in oklab, #000 45%, var(--deck-face)),
+    0 6px 10px -4px #000a,
+    inset 0 1px 0 color-mix(in oklab, var(--ink) 20%, transparent);
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+.deck-key svg {
+  width: 1rem;
+}
+.deck-key:active,
+.deck-key[aria-pressed='true'] {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 color-mix(in oklab, #000 45%, var(--deck-face)),
+    inset 0 1px 0 color-mix(in oklab, var(--ink) 10%, transparent);
+}
+.deck-key[data-deck-play][aria-pressed='true'] {
+  color: var(--accent, #c6f432);
+}
+.deck-channels {
+  display: flex;
+  justify-content: center;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-channels li {
+  --on: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.deck-led {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, #ff9a3c calc(var(--on) * 100%), #3a2f28);
+  box-shadow: 0 0 calc(var(--on) * 12px) calc(var(--on) * 2px) #ff9a3c99;
+}
+.deck-volume {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.deck-knob {
+  --turn: 81deg;
+  position: relative;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(from 0deg, #0000 0 6deg, #0003 6deg 9deg),
+    radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--ink) 30%, var(--deck-face)), var(--deck-face) 70%);
+  box-shadow:
+    0 3px 6px #0009,
+    inset 0 1px 0 color-mix(in oklab, var(--ink) 25%, transparent);
+  cursor: ns-resize;
+  touch-action: none;
+  transform: rotate(var(--turn));
+}
+.deck-knob-mark {
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  width: 2px;
+  height: 0.6rem;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--accent, #c6f432);
+}
+.deck-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+@media (max-width: 30rem) {
+  .deck-body {
+    grid-template-columns: 1fr;
+  }
+  .deck-meter {
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  .deck-vu {
+    max-width: 9rem;
+  }
+  .deck-controls {
+    grid-template-columns: auto auto;
+  }
+  .deck-channels {
+    grid-column: 1 / -1;
+    order: 3;
   }
 }
 

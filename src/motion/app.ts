@@ -9,7 +9,8 @@ import {
   type Scene,
 } from './core'
 import { createField, getField } from './gl/field'
-import { ensureSoundtrack, soundtrack } from './audio'
+import { soundtrack } from './audio'
+import { setupDeck } from './deck'
 import { hero } from './scenes/hero'
 import { process } from './scenes/process'
 import { work } from './scenes/work'
@@ -56,7 +57,7 @@ export function boot() {
 
   initAnalytics()
   setupThemeToggle()
-  setupSound()
+  setupDeck(track)
   setupCursor()
   setupRouter()
 
@@ -301,36 +302,6 @@ function setupHashLinks() {
   // Capture phase, so this runs before the router's bubble-phase listener.
   document.addEventListener('click', onClick, true)
   return () => document.removeEventListener('click', onClick, true)
-}
-
-function setupSound() {
-  const set = (on: boolean) => {
-    document.documentElement.dataset.sound = on ? 'on' : 'off'
-    for (const b of document.querySelectorAll('[data-sound-toggle]')) {
-      b.setAttribute('aria-pressed', String(on))
-      b.setAttribute('aria-label', on ? "Stop the site's soundtrack" : "Play the site's generative soundtrack")
-    }
-  }
-  document.addEventListener('click', (event) => {
-    const button = (event.target as Element | null)?.closest('[data-sound-toggle]')
-    const playing = soundtrack()
-    if (!button) {
-      // While it plays, a press anywhere adds a note, pitched by where it lands.
-      if (playing && event instanceof PointerEvent) playing.pluck(event.clientX / window.innerWidth)
-      return
-    }
-    const track_ = ensureSoundtrack()
-    if (track_.playing) {
-      track_.stop()
-      set(false)
-    } else {
-      track_.start().then(() => set(track_.playing))
-      set(true)
-    }
-    track('sound_toggled', { on: !playing })
-  })
-  // Page swaps re-render the header: keep its button in step.
-  document.addEventListener('astro:after-swap', () => set(!!soundtrack()))
 }
 
 function setupThemeToggle() {
