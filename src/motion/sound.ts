@@ -43,6 +43,8 @@ export interface Soundtrack {
   setVoice(i: number, voice: VoiceName): void
   /** Removes the listener's loops. */
   clearAdded(): void
+  /** Voices now playing recordings rather than the synth. */
+  sampled(): VoiceName[]
   /** Seconds of music played so far (the deck's tape counter). */
   elapsed(): number
   /** Called as each looped note sounds, with its voice. Returns an unsubscribe. */
@@ -313,6 +315,38 @@ const choir: Voice = (ctx, out, f, t, vel) => {
 
 const SYNTH: Record<VoiceName, Voice> = { piano, glass, cello, choir }
 
+// Recorded notes, swapped in for the synth voice once they've loaded (choir stays synthesised).
+// Piano: Salamander Grand Piano by Alexander Holm, CC BY 3.0. Cello section and glockenspiel:
+// VSCO 2 Community Edition by Versilian Studios, CC0. Trimmed, mono, AAC (public/sound/).
+const SAMPLES: Partial<Record<VoiceName, Record<string, number>>> = {
+  piano: { A3: 57, C4: 60, Ds4: 63, Fs4: 66, A4: 69, C5: 72, Ds5: 75, Fs5: 78 },
+  cello: { D2: 38, F2: 41, A2: 45, C3: 48, E3: 52, G3: 55 },
+  glass: { G4: 67, C5: 72, G5: 79, C6: 84 },
+}
+// Each recording's level against its synth stand-in, and how it starts (cello swells in).
+const SAMPLE_PEAK: Partial<Record<VoiceName, number>> = { piano: 0.1, cello: 0.075, glass: 0.045 }
+const SAMPLE_ATTACK: Partial<Record<VoiceName, number>> = { piano: 0.004, cello: 0.35, glass: 0.002 }
+
+function sampler(name: VoiceName, notes: { midi: number; buffer: AudioBuffer }[]): Voice {
+  return (ctx, out, f, t, vel) => {
+    const midi = 69 + 12 * Math.log2(f / 440)
+    let best = notes[0]
+    for (const n of notes) if (Math.abs(n.midi - midi) < Math.abs(best.midi - midi)) best = n
+    const src = ctx.createBufferSource()
+    src.buffer = best.buffer
+    src.playbackRate.value = Math.pow(2, (midi - best.midi) / 12)
+    const g = ctx.createGain()
+    const peak = (SAMPLE_PEAK[name] ?? 0.1) * vel
+    const attack = SAMPLE_ATTACK[name] ?? 0.005
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(peak, t + attack)
+    src.connect(g)
+    g.connect(out)
+    src.start(t)
+    src.onended = () => g.disconnect()
+  }
+}
+
 export function createSoundtrack(): Soundtrack {
   const inert: Soundtrack = {
     start: () => Promise.resolve(),
@@ -328,6 +362,7 @@ export function createSoundtrack(): Soundtrack {
     elapsed: () => 0,
     onNote: () => () => {},
     loops: () => [],
+    sampled: () => [],
     beginTake: () => {},
     addLoop: () => {},
     endTake: () => 0,
@@ -359,6 +394,29 @@ export function createSoundtrack(): Soundtrack {
   let takes = 0
   let userVolume = 0.8
   const listeners = new Set<(voice: VoiceName) => void>()
+  // What each voice plays through: the synth at first, its recordings once they've arrived.
+  const instruments: Record<VoiceName, Voice> = { ...SYNTH }
+  const real = new Set<VoiceName>()
+  let loading = false
+  const loadSamples = (c: AudioContext) => {
+    if (loading) return
+    loading = true
+    for (const [voice, files] of Object.entries(SAMPLES) as [VoiceName, Record<string, number>][]) {
+      Promise.all(
+        Object.entries(files).map(async ([file, midi]) => {
+          const res = await fetch(`/sound/${voice}-${file}.m4a`)
+          if (!res.ok) throw new Error(String(res.status))
+          return { midi, buffer: await c.decodeAudioData(await res.arrayBuffer()) }
+        }),
+      )
+        .then((notes) => {
+          instruments[voice] = sampler(voice, notes)
+          real.add(voice)
+        })
+        // No recordings (offline, unsupported codec): it just stays synthesised.
+        .catch(() => {})
+    }
+  }
   let destroyed = false
   let stage = -1
   let timer = 0
@@ -442,7 +500,7 @@ export function createSoundtrack(): Soundtrack {
           // Skip notes already in the past (a long stall) and silenced loops.
           if (t < now - 0.05 || !active(l)) continue
           const out = l.user || l.touched ? fx : voiceGain[l.voice]
-          SYNTH[l.voice](ctx!, out, midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), Math.max(t, now), l.vel)
+          instruments[l.voice](ctx!, out, midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), Math.max(t, now), l.vel)
           if (listeners.size) {
             const voice = l.voice
             window.setTimeout(() => listeners.forEach((fn) => fn(voice)), Math.max(0, (t - now) * 1000))
@@ -464,7 +522,7 @@ export function createSoundtrack(): Soundtrack {
   function sparkle(x: number, vel: number): void {
     if (!ctx || !playing) return
     const note = SPARKLE[Math.min(SPARKLE.length - 1, Math.floor(x * SPARKLE.length))]
-    const voice: Voice = Math.random() < 0.6 ? piano : glass
+    const voice: Voice = Math.random() < 0.6 ? instruments.piano : instruments.glass
     voice(ctx, fx, midiFreq(note), ctx.currentTime + 0.01, vel)
   }
 
@@ -493,6 +551,7 @@ export function createSoundtrack(): Soundtrack {
         return
       }
       ramp(MASTER_GAIN * userVolume, 0.8)
+      loadSamples(c)
       if (!timer) tick()
       // An answer to the press, right away: two notes before the loops come in.
       sparkle(0.3, 0.9)
@@ -543,7 +602,7 @@ export function createSoundtrack(): Soundtrack {
       const vel: Record<VoiceName, number> = { piano: 0.95, glass: 0.8, cello: 1, choir: 0.9 }
       const each = voices.length > 1 ? 0.8 : 1
       for (const v of voices) {
-        SYNTH[v](ctx, fx, midiFreq(note + shift[v]), t, vel[v] * each)
+        instruments[v](ctx, fx, midiFreq(note + shift[v]), t, vel[v] * each)
         listeners.forEach((fn) => fn(v))
       }
     },
@@ -647,6 +706,9 @@ export function createSoundtrack(): Soundtrack {
           loops.splice(k, 1)
           next.splice(k, 1)
         }
+    },
+    sampled() {
+      return [...real]
     },
     elapsed() {
       return ctx ? ctx.currentTime : 0

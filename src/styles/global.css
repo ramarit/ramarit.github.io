@@ -927,6 +927,22 @@ img {
   color: #e9e7e199;
   text-align: center;
 }
+.deck-credits {
+  max-width: 22rem;
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: #e9e7e166;
+  text-align: center;
+}
+.deck-credits a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.deck-credits a:hover {
+  color: #e9e7e1;
+}
 @media (prefers-reduced-motion: reduce) {
   .deck-device,
   .deck-drawer {
