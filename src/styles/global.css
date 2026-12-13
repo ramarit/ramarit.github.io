@@ -263,6 +263,15 @@ img {
   display: block;
   width: 100%;
   height: auto;
+  filter: url(#logo-bevel);
+}
+:root[data-theme='light'] .site-header:not(.is-scrolled) .logo-mark svg {
+  filter: url(#logo-bevel-inv);
+}
+.logo-bevel-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
 }
 .nav {
   display: flex;
