@@ -227,9 +227,6 @@ img {
     0 2px 6px -2px rgb(0 0 0 / 0.2);
 }
 
-:root[data-theme='light'] .site-header.is-scrolled .logo-mark {
-  color: #111110;
-}
 @media (prefers-reduced-motion: reduce) {
   .site-header {
     transition: none;
@@ -251,27 +248,37 @@ img {
   display: inline-flex;
   align-items: center;
 }
-/* The mark, as a vector (src/assets/ra-mark.svg). The header blends with mix-blend-mode:
-   difference, which only shows light content, so it's drawn white; on the light theme's
-   scrolled header (no blending) it goes dark. */
+/* The mark, as a vector (src/assets/ra-mark.svg), bevelled like the player's faceplate
+   engraving: a lit top-left edge, the face, a shaded bottom-right edge. The header blends with
+   mix-blend-mode: difference (which inverts what's under it), so the three tones are chosen per
+   case to read as light from the top left on screen. */
 .logo-mark {
+  --lit: #fff;
+  --face: #d2d0cb;
+  --shade: #85837e;
   display: block;
   width: 1.65rem;
-  color: #fff;
-}
-.logo-mark svg {
-  display: block;
-  width: 100%;
   height: auto;
-  filter: url(#logo-bevel);
+  overflow: visible;
 }
-:root[data-theme='light'] .site-header:not(.is-scrolled) .logo-mark svg {
-  filter: url(#logo-bevel-inv);
+.ra-face {
+  fill: var(--face);
 }
-.logo-bevel-defs {
-  position: absolute;
-  width: 0;
-  height: 0;
+.ra-shade {
+  fill: var(--shade);
+}
+.ra-lit {
+  fill: var(--lit);
+}
+:root[data-theme='light'] .site-header:not(.is-scrolled) .logo-mark {
+  --lit: #b9b9b9;
+  --face: #f3f3f3;
+  --shade: #fff;
+}
+:root[data-theme='light'] .site-header.is-scrolled .logo-mark {
+  --lit: #6b6a66;
+  --face: #2a2927;
+  --shade: #0d0d0c;
 }
 .nav {
   display: flex;
@@ -472,7 +479,8 @@ img {
   vertical-align: -0.02rem;
 }
 .deck::backdrop {
-  background: color-mix(in oklab, #050506 62%, transparent);
+  /* Dark in both themes: the deck is a dark object and its panel text is set for dark. */
+  background: color-mix(in oklab, #050506 88%, transparent);
   backdrop-filter: blur(14px) saturate(0.7);
 }
 .deck[open] {
@@ -876,6 +884,15 @@ img {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: calc(0.2 * var(--u));
+}
+/* Round controls get a round ring, hugging the cap; none while the knob is turned by hand. */
+.deck-knob:focus-visible,
+.deck-close:focus-visible {
+  border-radius: 50%;
+  outline-offset: -1px;
+}
+.deck-knob[data-pointer]:focus-visible {
+  outline: none;
 }
 .deck-key-glyph {
   position: absolute;

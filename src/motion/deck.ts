@@ -251,7 +251,10 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     }
     show()
     let drag: { y: number; v: number } | null = null
+    // Turned by hand, it shows no focus ring (the pointer is the focus); keys bring it back.
+    knob.addEventListener('keydown', () => delete knob.dataset.pointer)
     knob.addEventListener('pointerdown', (e) => {
+      knob.dataset.pointer = ''
       drag = { y: e.clientY, v: music.volume }
       knob.setPointerCapture(e.pointerId)
     })

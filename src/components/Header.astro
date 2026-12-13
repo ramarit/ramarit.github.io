@@ -1,5 +1,7 @@
 ---
 import mark from '../assets/ra-mark.svg?raw'
+const markBox = mark.match(/viewBox="([^"]+)"/)![1]
+const markD = mark.match(/ d="([^"]+)"/)![1]
 const path = Astro.url.pathname
 const isWork = path.startsWith('/projects')
 const isAbout = path.startsWith('/about')
@@ -8,39 +10,19 @@ const isContact = path.startsWith('/contact')
 
 <header class="site-header">
   <a href="/" class="logo" aria-label="Ryan Amarit, home" data-magnetic>
-    <span class="logo-mark" aria-hidden="true" set:html={mark} />
-    <!-- A chamfer for the mark, lit from the top left like the player's faceplate: the edge is
-         blurred into a height map, lit (diffuse for the faces, specular for the glint) and kept
-         inside the shape. Units are the mark's viewBox (320 wide). -->
-    <svg class="logo-bevel-defs" width="0" height="0" aria-hidden="true">
-      <filter id="logo-bevel" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-        <feGaussianBlur in="SourceAlpha" stdDeviation="9" result="h"></feGaussianBlur>
-        <feDiffuseLighting in="h" surfaceScale="9" diffuseConstant="1.15" lighting-color="#fff" result="d">
-          <feDistantLight azimuth="225" elevation="42"></feDistantLight>
-        </feDiffuseLighting>
-        <feSpecularLighting in="h" surfaceScale="9" specularConstant="0.9" specularExponent="22" lighting-color="#fff" result="s">
-          <feDistantLight azimuth="225" elevation="38"></feDistantLight>
-        </feSpecularLighting>
-        <feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1.22" k2="0" k3="0" k4="0" result="lit"></feComposite>
-        <feComposite in="s" in2="SourceAlpha" operator="in" result="glint"></feComposite>
-        <feComposite in="glint" in2="lit" operator="arithmetic" k1="0" k2="0.55" k3="1" k4="0" result="all"></feComposite>
-        <feComposite in="all" in2="SourceAlpha" operator="in"></feComposite>
-      </filter>
-      <!-- The same, lit from the opposite side: the light theme's header inverts it (difference blend), which flips it back. -->
-      <filter id="logo-bevel-inv" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-        <feGaussianBlur in="SourceAlpha" stdDeviation="9" result="h"></feGaussianBlur>
-        <feDiffuseLighting in="h" surfaceScale="9" diffuseConstant="1.15" lighting-color="#fff" result="d">
-          <feDistantLight azimuth="45" elevation="42"></feDistantLight>
-        </feDiffuseLighting>
-        <feSpecularLighting in="h" surfaceScale="9" specularConstant="0.9" specularExponent="22" lighting-color="#fff" result="s">
-          <feDistantLight azimuth="45" elevation="38"></feDistantLight>
-        </feSpecularLighting>
-        <feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1.22" k2="0" k3="0" k4="0" result="lit"></feComposite>
-        <feComposite in="s" in2="SourceAlpha" operator="in" result="glint"></feComposite>
-        <feComposite in="glint" in2="lit" operator="arithmetic" k1="0" k2="0.55" k3="1" k4="0" result="all"></feComposite>
-        <feComposite in="all" in2="SourceAlpha" operator="in"></feComposite>
-      </filter>
+    <!-- The mark, bevelled: a lit edge on the top left and a shaded one on the bottom right, each
+         a sliver of the shape left over when a shifted copy is cut from it (crisp at any size). -->
+    <svg class="logo-mark" viewBox={markBox} aria-hidden="true">
+      <defs>
+        <path id="ra-d" d={markD}></path>
+        <mask id="ra-tl" maskUnits="userSpaceOnUse"><use href="#ra-d" fill="#fff"></use><use href="#ra-d" fill="#000" transform="translate(8 8)"></use></mask>
+        <mask id="ra-br" maskUnits="userSpaceOnUse"><use href="#ra-d" fill="#fff"></use><use href="#ra-d" fill="#000" transform="translate(-8 -8)"></use></mask>
+      </defs>
+      <use href="#ra-d" class="ra-face"></use>
+      <use href="#ra-d" class="ra-shade" mask="url(#ra-br)"></use>
+      <use href="#ra-d" class="ra-lit" mask="url(#ra-tl)"></use>
     </svg>
+
   </a>
   <nav class="nav" aria-label="Main">
     <a href="/projects/" aria-current={isWork ? 'page' : undefined}>Work</a>
