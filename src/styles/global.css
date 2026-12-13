@@ -15,6 +15,8 @@
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --gutter: clamp(1rem, 4vw, 3.5rem);
   --header-h: 4.5rem;
+  /* One rhythm between sections: the gap that reads as a breath, not as unfinished space. */
+  --section-y: clamp(4rem, 9vw, 7.5rem);
   color-scheme: dark;
 }
 
@@ -134,9 +136,11 @@ img {
 .h-section {
   font-family: var(--display);
   font-weight: 650;
-  font-size: clamp(2.1rem, 7vw, 6.5rem);
-  line-height: 0.95;
-  letter-spacing: -0.035em;
+  /* Section titles share one display step with Process's own (which runs a little larger, sized
+     to its pinned screen). */
+  font-size: clamp(2.5rem, 8.2vw, 8.25rem);
+  line-height: 0.92;
+  letter-spacing: -0.04em;
   font-variation-settings: 'wdth' 88, 'opsz' 96;
 }
 .lede {
@@ -308,6 +312,32 @@ img {
   background: color-mix(in oklab, currentColor 12%, transparent);
 }
 
+/* The sound button: its waves breathe while the music plays. */
+.sound-toggle {
+  margin-right: 0.25rem;
+}
+.sound-wave {
+  opacity: 0.35;
+  transition: opacity 0.3s;
+}
+:root[data-sound='on'] .sound-wave {
+  opacity: 1;
+  animation: sound-breathe 2.6s ease-in-out infinite;
+}
+:root[data-sound='on'] .sound-wave-2 {
+  animation-delay: 0.4s;
+}
+@keyframes sound-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-sound='on'] .sound-wave {
+    animation: none;
+  }
+}
+
 /* ── Smooth scroll wrapper ──────────────────────────────── */
 #smooth-wrapper {
   position: relative;
@@ -419,7 +449,7 @@ main {
 .process {
   --pencil: #9fb0ff;
   --redline: #ff5a5f;
-  padding-block: clamp(5rem, 12vw, 10rem);
+  padding-block: var(--section-y);
 }
 :root[data-theme='light'] .process {
   --pencil: #3b4f9a;
@@ -971,7 +1001,7 @@ html.js-motion {
   z-index: 3;
 }
 .work {
-  padding-block: clamp(4rem, 10vw, 8rem);
+  padding-block: var(--section-y);
 }
 .work-head {
   display: flex;
@@ -1203,7 +1233,7 @@ html.js-motion {
 
 /* ── Stack ──────────────────────────────────────────────── */
 .stack {
-  padding-block: clamp(5rem, 12vw, 10rem);
+  padding-block: var(--section-y);
 }
 .stack-grid {
   display: grid;
@@ -1251,10 +1281,24 @@ html.js-motion {
   font-size: 0.78rem;
   padding: 0.4rem 0.75rem;
   border-radius: 999px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--bg) 70%, transparent);
+  color: var(--ink-soft);
+  user-select: none;
+  transition: border-color 0.25s, color 0.25s;
+}
+/* One lit pill per group: the lead skill. The rest are quiet until touched. */
+.skill-pills li:first-child {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
-  user-select: none;
+}
+.skill-pills li:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.skill-pills li:first-child:hover {
+  color: var(--accent-ink);
 }
 .stack.is-throwable .skill-pills li {
   cursor: grab;
@@ -1342,7 +1386,7 @@ html.js-motion {
 }
 /* ── Timeline ───────────────────────────────────────────── */
 .timeline {
-  padding-block: clamp(5rem, 12vw, 10rem);
+  padding-block: var(--section-y);
 }
 .tl {
   position: relative;
@@ -1519,7 +1563,7 @@ html.js-motion {
   min-height: 90vh;
   display: grid;
   align-content: center;
-  padding-block: clamp(5rem, 12vw, 10rem);
+  padding-block: var(--section-y);
 }
 .contact-heading {
   margin: 0;

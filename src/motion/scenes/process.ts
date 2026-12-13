@@ -1,5 +1,6 @@
 import { gsap, ScrollTrigger, ScrollSmoother, SplitText, type Scene } from '../core'
 import { getField } from '../gl/field'
+import { soundtrack } from '../audio'
 
 // Scroll budget, in screen heights: each stage holds for HOLD, each sweep takes MOVE.
 const HOLD = 0.7
@@ -710,7 +711,10 @@ export const process: Scene = (root, c) => {
     const box = root.getBoundingClientRect()
     const vh = window.innerHeight
     const present = box.top < vh * 0.4 && box.bottom > vh * 0.6
-    if (!present) tintField(null)
+    if (!present) {
+      tintField(null)
+      soundtrack()?.setStage(-1)
+    }
     // Off screen, unless Work is still landing on the stack (it finishes after this section has
     // scrolled away).
     const stillLanding = landing && box.bottom < 0 && (workPin?.getBoundingClientRect().top ?? 0) > 0.5
@@ -941,7 +945,11 @@ export const process: Scene = (root, c) => {
     const step = Math.round(p)
     // The caption's stage: the five, and the stack.
     const stage = o > 0.35 ? end + 1 : step
-    if (present) tintField(HUES[step])
+    if (present) {
+      tintField(HUES[step])
+      // The music builds with the section: a voice per stage, all of them in the stack.
+      soundtrack()?.setStage(stage)
+    }
     if (stage !== shown) {
       const first = shown < 0
       shown = stage

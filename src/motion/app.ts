@@ -9,6 +9,7 @@ import {
   type Scene,
 } from './core'
 import { createField, getField } from './gl/field'
+import { ensureSoundtrack, soundtrack } from './audio'
 import { hero } from './scenes/hero'
 import { process } from './scenes/process'
 import { work } from './scenes/work'
@@ -36,10 +37,11 @@ const glIntensity: Record<string, number> = {
   hero: 0.95,
   process: 0.8,
   work: 0.5,
-  stack: 0.45,
-  experience: 0.4,
+  // Past the hero the paint stays present: it's the site's through-line, not a hero effect.
+  stack: 0.7,
+  experience: 0.65,
   contact: 0.9,
-  page: 0.55,
+  page: 0.72,
 }
 
 let booted = false
@@ -54,6 +56,7 @@ export function boot() {
 
   initAnalytics()
   setupThemeToggle()
+  setupSound()
   setupCursor()
   setupRouter()
 
@@ -136,13 +139,33 @@ function setupPage() {
 
   const hash = decodeURIComponent(window.location.hash.slice(1))
   if (hash) {
-    requestAnimationFrame(() => {
-      const target = document.getElementById(hash)
+    const target = document.getElementById(hash)
+    const jump = () => {
       if (!target) return
-      ScrollTrigger.refresh()
       if (smoother) smoother.scrollTo(target, false, 'top top')
       else target.scrollIntoView()
+    }
+    requestAnimationFrame(() => {
+      ScrollTrigger.refresh()
+      jump()
     })
+    // Pins above the target (Process, Work) keep measuring for a moment after load (fonts, the
+    // sketch's own layout), which moves the target. With scroll anchoring off, nothing follows
+    // it, so jump again on each refresh until the reader takes over or it settles.
+    // Never inside the refresh itself (ScrollTrigger is restoring scroll then): just after it.
+    let timer = 0
+    const later = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(jump, 120)
+    }
+    const stop = () => {
+      clearTimeout(timer)
+      ScrollTrigger.removeEventListener('refresh', later)
+      for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) window.removeEventListener(type, stop)
+    }
+    ScrollTrigger.addEventListener('refresh', later)
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) window.addEventListener(type, stop, { once: true, passive: true })
+    setTimeout(stop, 4000)
   }
 }
 
@@ -243,6 +266,7 @@ function setupVelocity() {
       const field = getField()
       if (!field) return
       field.state.vel = gsap.utils.clamp(-1.5, 1.5, self.getVelocity() / 2500)
+      soundtrack()?.nudge(Math.min(1, Math.abs(self.getVelocity()) / 4000))
     },
   })
   const decay = () => {
@@ -277,6 +301,36 @@ function setupHashLinks() {
   // Capture phase, so this runs before the router's bubble-phase listener.
   document.addEventListener('click', onClick, true)
   return () => document.removeEventListener('click', onClick, true)
+}
+
+function setupSound() {
+  const set = (on: boolean) => {
+    document.documentElement.dataset.sound = on ? 'on' : 'off'
+    for (const b of document.querySelectorAll('[data-sound-toggle]')) {
+      b.setAttribute('aria-pressed', String(on))
+      b.setAttribute('aria-label', on ? "Stop the site's soundtrack" : "Play the site's generative soundtrack")
+    }
+  }
+  document.addEventListener('click', (event) => {
+    const button = (event.target as Element | null)?.closest('[data-sound-toggle]')
+    const playing = soundtrack()
+    if (!button) {
+      // While it plays, a press anywhere adds a note, pitched by where it lands.
+      if (playing && event instanceof PointerEvent) playing.pluck(event.clientX / window.innerWidth)
+      return
+    }
+    const track_ = ensureSoundtrack()
+    if (track_.playing) {
+      track_.stop()
+      set(false)
+    } else {
+      track_.start().then(() => set(track_.playing))
+      set(true)
+    }
+    track('sound_toggled', { on: !playing })
+  })
+  // Page swaps re-render the header: keep its button in step.
+  document.addEventListener('astro:after-swap', () => set(!!soundtrack()))
 }
 
 function setupThemeToggle() {
