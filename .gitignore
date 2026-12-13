@@ -73,3 +73,7 @@ jspm_packages/
 
 # DynamoDB Local files
 .dynamodb/
+
+# Playwright
+test-results/
+playwright-report/

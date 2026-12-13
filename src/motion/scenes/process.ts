@@ -232,7 +232,15 @@ export const process: Scene = (root, c) => {
   let lastDraw = -1
   let lastTake = -1
 
+  // Measuring needs the layers flat: while the stack is open (or held over Work) a redraw waits
+  // until it has folded.
+  let stale = false
   const draw = () => {
+    if (build.classList.contains('is-open') || build.style.translate) {
+      stale = true
+      return
+    }
+    stale = false
     const origin = build.getBoundingClientRect()
     width = origin.width
     height = origin.height
@@ -605,11 +613,12 @@ export const process: Scene = (root, c) => {
   // Press (or Enter on) the knob: to the next stage, or back from the last.
   let dragEnded = 0
   const onKnob = () => {
-    if (performance.now() - dragEnded < 350) return // the click that ends a drag
+    if (performance.now() - dragEnded < 350 || view.open > 0.01) return // the click that ends a drag, or the stack's up
     const k = Math.round(manual ?? view.phase)
     settle(k < end ? k + 1 : k - 1)
   }
   const onKnobKey = (event: KeyboardEvent) => {
+    if (view.open > 0.01) return
     const k = Math.round(manual ?? view.phase)
     if (event.key === 'ArrowRight' && k < end) settle(k + 1)
     else if (event.key === 'ArrowLeft' && k > 0) settle(k - 1)
@@ -675,6 +684,7 @@ export const process: Scene = (root, c) => {
 
   // Work's frame, put back to itself.
   let landing = false
+  const wideMq = window.matchMedia('(min-width: 1000px)')
   const unland = () => {
     if (!landing) return
     landing = false
@@ -684,6 +694,8 @@ export const process: Scene = (root, c) => {
       workFrame.style.transformOrigin = ''
       workFrame.style.opacity = ''
       workFrame.style.removeProperty('--sheet')
+      workFrame.style.pointerEvents = ''
+      workFrame.inert = false
     }
     if (workPin) workPin.style.overflow = ''
     if (work) delete work.dataset.landed
@@ -723,7 +735,9 @@ export const process: Scene = (root, c) => {
       const to = k === end ? 0 : clamp01(p - k)
       reveal[k] = from
       cover[k] = to
-      layer.style.visibility = from - to > 0.0005 ? 'visible' : 'hidden'
+      // The real layer is only clipped, never hidden, so screen readers and find-in-page always
+      // have the section's text.
+      layer.style.visibility = from - to > 0.0005 || k === last ? 'visible' : 'hidden'
       layer.style.clipPath = `inset(-40px ${((1 - from) * 100).toFixed(3)}% -40px ${(to * 100).toFixed(3)}%)`
     })
 
@@ -733,7 +747,7 @@ export const process: Scene = (root, c) => {
     let ref = 0
     const leaving = !!workPin && !!workFrame && p > last - 0.01 && view.open > 0.5 && box.top < -1
     if (leaving && workPin) {
-      const wide = window.matchMedia('(min-width: 1000px)').matches
+      const wide = wideMq.matches
       // Measured from layout, not the frame's box: the frame is what's being tilted.
       ref = wide || !workHead || !work || !workFrame
         ? workPin.getBoundingClientRect().top
@@ -799,12 +813,17 @@ export const process: Scene = (root, c) => {
       const left = workFrame.offsetLeft + (workPin?.getBoundingClientRect().left ?? 0)
       const top = (workPin?.getBoundingClientRect().top ?? 0) + workFrame.offsetTop - rise
       const drop = 1 - gsap.parseEase('power2.out')(clamp01(g / 0.4))
-      const z = (last / 2 + 0.6 + drop * 1.2) * gap * (o / Math.max(view.open, 0.001))
+      // Kept well short of the camera, so a tall screen can't push it through the lens.
+      const z = Math.min(LENS_3D * 0.8, (last / 2 + 0.6 + drop * 1.2) * gap) * (o / Math.max(view.open, 0.001))
       workFrame.classList.toggle('is-sheet', o > 0.0005)
       workFrame.style.setProperty('--sheet', clamp01(o * 2.5).toFixed(3))
       workFrame.style.transformOrigin = `${(bb.left + bb.width / 2 - left).toFixed(1)}px ${(bb.top + bb.height * 0.55 - top).toFixed(1)}px`
       workFrame.style.transform = `translateY(${(-rise).toFixed(1)}px) ${camera(z)}`
       workFrame.style.opacity = clamp01(g / 0.25).toFixed(3)
+      // Its links only take clicks (and focus) once it has landed, not while it's a sheet over the stack.
+      const live = g > 0.98
+      workFrame.style.pointerEvents = live ? '' : 'none'
+      if (workFrame.inert === live) workFrame.inert = !live
       if (work) work.dataset.landed = g.toFixed(3)
       if (workPin) workPin.style.overflow = g < 1 ? 'visible' : ''
     }
@@ -871,7 +890,13 @@ export const process: Scene = (root, c) => {
 
     // The build line: on a sweep it carries the name of what it leaves behind; on a hold it parks
     // at the edge, a handle to drag.
-    if (sweep) sweep.style.opacity = o > 0.0005 ? String(1 - clamp01(o * 4)) : ''
+    if (sweep) {
+      sweep.style.opacity = o > 0.0005 ? String(1 - clamp01(o * 4)) : ''
+      // Gone with the stack up: not focusable, not clickable.
+      const away = o > 0.05
+      if (sweep.inert !== away) sweep.inert = away
+    }
+    if (stale && !build.classList.contains('is-open') && !build.style.translate) redraw()
     const i = p >= end ? end - 1 : Math.floor(p)
     const s = p - i
     const parked = s < 0.002 || s > 0.998
@@ -969,6 +994,11 @@ export const process: Scene = (root, c) => {
     sketch.replaceChildren()
     structure.replaceChildren()
     unland()
+    if (sweep) {
+      sweep.inert = false
+      sweep.style.opacity = ''
+    }
+    if (hud) hud.style.opacity = ''
     sheetLabels.forEach((l) => l.remove())
     build.classList.remove('is-open')
     pin.style.overflow = ''
