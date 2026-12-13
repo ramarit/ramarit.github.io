@@ -149,10 +149,14 @@ const LOOKAHEAD = 1.5 // seconds of notes scheduled ahead
 const TICK_MS = 100
 const FADE_VOICE = 1 // time constant: ~3s to settle
 
+// The tape-and-hall production (the default) or the original clean chain, to compare: ?classic.
+const CLASSIC = typeof location !== 'undefined' && new URLSearchParams(location.search).has('classic')
+
 const midiFreq = (n: number): number => 440 * Math.pow(2, (n - 69) / 12)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
 
 // Reverb impulse: stereo exponentially decaying noise, ~4.5s (decays ~60dB over its length).
+// The classic, bright room (?classic).
 function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const len = Math.floor(ctx.sampleRate * seconds)
   const buf = ctx.createBuffer(2, len, ctx.sampleRate)
@@ -165,6 +169,43 @@ function makeImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
     }
   }
   return buf
+}
+
+// A long, dark hall: the tail darkens as it decays (a one-pole lowpass closing over its length),
+// the way a real room swallows the highs first. A short pre-delay keeps the attacks clear, and
+// the two channels are independent noise, so it's wide.
+function makeHall(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const sr = ctx.sampleRate
+  const len = Math.floor(sr * seconds)
+  const pre = Math.floor(sr * 0.035)
+  const buf = ctx.createBuffer(2, len, sr)
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c)
+    let y = 0
+    for (let i = pre; i < len; i++) {
+      const t = (i - pre) / (len - pre)
+      // Cutoff falls from ~9 kHz to ~600 Hz across the tail.
+      const fc = 9000 * Math.pow(600 / 9000, Math.min(1, t * 1.4))
+      const a = 1 - Math.exp((-2 * Math.PI * fc) / sr)
+      y += a * (Math.random() * 2 - 1 - y)
+      const fadeIn = Math.min(1, (i - pre) / (sr * 0.06))
+      // The lowpass takes level as it closes; 1/sqrt(a) gives it back, so it's the tone that falls.
+      d[i] = y * Math.exp(-6.9 * t) * fadeIn * Math.min(4, 0.6 / Math.sqrt(a))
+    }
+  }
+  return buf
+}
+
+// A soft tape-style saturation curve: tanh, normalised so unity in is about unity out.
+function tapeCurve(drive: number): Float32Array<ArrayBuffer> {
+  const n = 2048
+  const curve = new Float32Array(new ArrayBuffer(n * 4))
+  const k = Math.tanh(drive)
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1
+    curve[i] = Math.tanh(x * drive) / k
+  }
+  return curve
 }
 
 // A gain node that frees itself (and whatever feeds it) once its last source ends.
@@ -212,9 +253,9 @@ const piano: Voice = (ctx, out, f, t, vel) => {
 
 // Cello: a saw through a soft lowpass, slow bow in, light vibrato. Peak <= 0.08.
 const cello: Voice = (ctx, out, f, t, vel) => {
-  const attack = 1.2
-  const hold = rand(2, 3)
-  const rel = 2.5
+  const attack = CLASSIC ? 1.2 : 1.8
+  const hold = CLASSIC ? rand(2, 3) : rand(4, 6)
+  const rel = CLASSIC ? 2.5 : 4
   const o = ctx.createOscillator()
   o.type = 'sawtooth'
   o.frequency.value = f
@@ -240,9 +281,10 @@ const cello: Voice = (ctx, out, f, t, vel) => {
 
 // Glass / pad: two detuned triangles and a sine an octave up, soft attack. Peak <= 0.1.
 const glass: Voice = (ctx, out, f, t, vel) => {
-  const attack = 1.6
-  const hold = rand(1.5, 2.5)
-  const rel = 3
+  // Tape-and-hall: a slower bloom and a much longer hold, so the glass overlaps into a cloud.
+  const attack = CLASSIC ? 1.6 : 2.4
+  const hold = CLASSIC ? rand(1.5, 2.5) : rand(4, 6.5)
+  const rel = CLASSIC ? 3 : 5
   const g = ctx.createGain()
   swell(g, t, 0.1 * vel, attack, hold, rel)
   g.connect(out)
@@ -278,9 +320,9 @@ const choir: Voice = (ctx, out, f, t, vel) => {
   const formants = vowelFlip
     ? [[800, 1, 7], [1150, 0.5, 8], [2900, 0.2, 10]] // ah
     : [[350, 1, 7], [600, 0.45, 8], [2700, 0.12, 10]] // oo
-  const attack = 2
-  const hold = rand(2, 3.5)
-  const rel = 3
+  const attack = CLASSIC ? 2 : 3.2
+  const hold = CLASSIC ? rand(2, 3.5) : rand(5, 8)
+  const rel = CLASSIC ? 3 : 5.5
   const g = ctx.createGain()
   swell(g, t, 0.1 * vel, attack, hold, rel)
   g.connect(out)
@@ -449,16 +491,137 @@ export function createSoundtrack(): Soundtrack {
     analyser.fftSize = 1024
     samples = new Float32Array(new ArrayBuffer(analyser.fftSize * 4))
 
+    // Tape colour, between the mix and the master filter: a wobbling delay (slow wow and a
+    // faint flutter, so pitches drift a few cents like a loop on a tape machine) into a soft
+    // saturator. Classic: a straight wire.
+    const colour = c.createGain()
+    let colourOut: AudioNode = colour
+    if (!CLASSIC) {
+      const wobble = c.createDelay(0.1)
+      wobble.delayTime.value = 0.012
+      const lfo = (hz: number, depth: number) => {
+        const o = c.createOscillator()
+        o.frequency.value = hz
+        const g = c.createGain()
+        g.gain.value = depth
+        o.connect(g).connect(wobble.delayTime)
+        o.start()
+      }
+      lfo(0.23, 0.0024) // wow
+      lfo(0.071, 0.0016) // a slower drift on top
+      lfo(5.7, 0.00008) // flutter
+      const sat = c.createWaveShaper()
+      sat.curve = tapeCurve(1.6)
+      sat.oversample = '2x'
+      const into = c.createGain()
+      into.gain.value = 0.9
+      colour.connect(wobble).connect(into).connect(sat)
+      colourOut = sat
+    }
+
     // Voices and one-shots meet at a bus, which splits into a dry path and the reverb.
     const bus = c.createGain()
     const convolver = c.createConvolver()
-    convolver.buffer = makeImpulse(c, 4.5)
+    convolver.buffer = CLASSIC ? makeImpulse(c, 4.5) : makeHall(c, 9)
     const wet = c.createGain()
-    wet.gain.value = 0.85
+    wet.gain.value = CLASSIC ? 0.85 : 0.6
     const dry = c.createGain()
-    dry.gain.value = 0.2
-    bus.connect(dry).connect(lowpass)
-    bus.connect(convolver).connect(wet).connect(lowpass)
+    dry.gain.value = CLASSIC ? 0.2 : 0.22
+    bus.connect(dry).connect(colour)
+    bus.connect(convolver).connect(wet).connect(colour)
+    if (!CLASSIC) {
+      // Tape echo: two long delays, one a side, each feeding the other through a darkening
+      // filter, so a note comes back a few times, softer and duller each time, and into the hall.
+      const send = c.createGain()
+      send.gain.value = 0.22
+      const merge = c.createChannelMerger(2)
+      const [dl, dr] = [2.31, 3.47].map((time) => {
+        const d = c.createDelay(5)
+        d.delayTime.value = time
+        return d
+      })
+      const tone = () => {
+        const lp = c.createBiquadFilter()
+        lp.type = 'lowpass'
+        lp.frequency.value = 2200
+        const hp = c.createBiquadFilter()
+        hp.type = 'highpass'
+        hp.frequency.value = 180
+        lp.connect(hp)
+        return [lp, hp] as const
+      }
+      const [lpl, hpl] = tone()
+      const [lpr, hpr] = tone()
+      const fbl = c.createGain()
+      const fbr = c.createGain()
+      fbl.gain.value = fbr.gain.value = 0.42
+      bus.connect(send)
+      send.connect(dl)
+      dl.connect(lpl)
+      hpl.connect(fbl).connect(dr) // ping: left into right
+      dr.connect(lpr)
+      hpr.connect(fbr).connect(dl) // pong: right into left
+      hpl.connect(merge, 0, 0)
+      hpr.connect(merge, 0, 1)
+      const echo = c.createGain()
+      echo.gain.value = 0.35
+      merge.connect(echo)
+      echo.connect(colour)
+      echo.connect(convolver)
+
+      // Hiss: a loop of pink-ish noise, very low, after the compressor so it never pumps.
+      const len = c.sampleRate * 4
+      const nb = c.createBuffer(2, len, c.sampleRate)
+      for (let ch = 0; ch < 2; ch++) {
+        const d = nb.getChannelData(ch)
+        let b0 = 0, b1 = 0, b2 = 0
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1
+          b0 = 0.997 * b0 + w * 0.029
+          b1 = 0.985 * b1 + w * 0.032
+          b2 = 0.95 * b2 + w * 0.048
+          d[i] = (b0 + b1 + b2 + w * 0.02) * 0.5
+        }
+      }
+      const hiss = c.createBufferSource()
+      hiss.buffer = nb
+      hiss.loop = true
+      const hissTone = c.createBiquadFilter()
+      hissTone.type = 'bandpass'
+      hissTone.frequency.value = 5000
+      hissTone.Q.value = 0.4
+      const hissLevel = c.createGain()
+      hissLevel.gain.value = 0.006
+      hiss.connect(hissTone).connect(hissLevel).connect(master)
+      hiss.start()
+
+      // A bed under it all: D and A, very quiet, breathing through a slow filter, so the gaps
+      // between notes are never quite empty.
+      const bed = c.createGain()
+      bed.gain.value = 0.007
+      const bedTone = c.createBiquadFilter()
+      bedTone.type = 'lowpass'
+      bedTone.frequency.value = 420
+      bedTone.Q.value = 0.7
+      const breathe = c.createOscillator()
+      breathe.frequency.value = 0.041
+      const breadth = c.createGain()
+      breadth.gain.value = 220
+      breathe.connect(breadth).connect(bedTone.frequency)
+      breathe.start()
+      for (const [n, cents, pan] of [[50, -4, -0.4], [50, 5, 0.4], [57, -3, 0.25], [57, 6, -0.25], [38, 0, 0]] as const) {
+        const o = c.createOscillator()
+        o.type = n === 38 ? 'sine' : 'triangle'
+        o.frequency.value = midiFreq(n)
+        o.detune.value = cents
+        const p = c.createStereoPanner()
+        p.pan.value = pan
+        o.connect(p).connect(bedTone)
+        o.start()
+      }
+      bedTone.connect(bed).connect(bus)
+    }
+    colourOut.connect(lowpass)
     lowpass.connect(comp).connect(master).connect(c.destination)
     master.connect(analyser)
 
@@ -488,6 +651,24 @@ export function createSoundtrack(): Soundtrack {
     }
   }
 
+  // Each loop has its own place across the stereo field, kept for its life: low notes nearer
+  // the middle, high ones further out, sides alternating. One panner per loop and destination.
+  const panners = new Map<string, AudioNode>()
+  function place(i: number, out: AudioNode): AudioNode {
+    if (CLASSIC || !ctx) return out
+    const key = `${i}:${out === fx ? 'fx' : loops[i].voice}`
+    let p = panners.get(key)
+    if (!p) {
+      const sp = ctx.createStereoPanner()
+      const spread = Math.min(0.85, 0.25 + Math.max(0, loops[i].note - 45) / 45)
+      sp.pan.value = (i % 2 ? 1 : -1) * spread * (0.6 + ((i * 0.37) % 0.4))
+      sp.connect(out)
+      panners.set(key, sp)
+      p = sp
+    }
+    return p
+  }
+
   function tick(): void {
     timer = 0
     if (!ctx || !playing) return
@@ -500,7 +681,11 @@ export function createSoundtrack(): Soundtrack {
           // Skip notes already in the past (a long stall) and silenced loops.
           if (t < now - 0.05 || !active(l)) continue
           const out = l.user || l.touched ? fx : voiceGain[l.voice]
-          instruments[l.voice](ctx!, out, midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), Math.max(t, now), l.vel)
+          // Played, not sequenced: a little early or late and a little louder or softer each
+          // time (the loop's own clock doesn't move, so it never drifts off its period).
+          const late = CLASSIC ? 0 : rand(-0.06, 0.09)
+          const vel = CLASSIC ? l.vel : l.vel * rand(0.82, 1.08)
+          instruments[l.voice](ctx!, place(i, out), midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), Math.max(t + late, now), vel)
           if (listeners.size) {
             const voice = l.voice
             window.setTimeout(() => listeners.forEach((fn) => fn(voice)), Math.max(0, (t - now) * 1000))
