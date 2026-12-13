@@ -930,6 +930,7 @@ img {
   margin: 0.9rem auto 0;
   padding: 0 0.5rem;
   font-size: 0.66rem;
+  text-wrap: balance;
   line-height: 1.5;
   color: #e9e7e166;
   text-align: center;
