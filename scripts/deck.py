@@ -127,7 +127,7 @@ L = {
     'bay': [-7.2, -1.0, 9.4, 4.4],
     'meter': [3.0, -1.0, 4.2, 4.4],
     'keys': [-7.2, -4.2, 7.4, 2.2],
-    'lamps': [[1.5, -3.1], [2.4, -3.1], [3.3, -3.1], [4.2, -3.1]],
+    'lamps': [[0.9, -3.1], [1.75, -3.1], [2.6, -3.1], [3.45, -3.1]],  # clear of the knob's printed scale
     'knob': [6.0, -3.1, 0.9],
     # The close button: a small pushbutton sunk into the faceplate's top-right corner.
     'close': [7.0, 4.08, 0.36],
