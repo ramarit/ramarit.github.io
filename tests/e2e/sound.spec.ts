@@ -17,7 +17,10 @@ test('the play button opens the deck and plays the soundtrack', async ({ page })
   await expect(page.locator('html')).toHaveAttribute('data-sound', 'on')
 
   // The synth drawer: opens from its key, plays from the keyboard, and takes more than one voice.
-  await page.locator('[data-deck-synth]').click()
+  // On a roomy desktop the synth is already out; elsewhere its key brings it out.
+  const roomy = await page.evaluate(() => matchMedia('(min-width: 1000px) and (min-height: 820px)').matches)
+  if (roomy) await expect(page.locator('.deck-device')).toHaveClass(/is-synth/)
+  else await page.locator('[data-deck-synth]').click()
   await expect(page.locator('.deck-device')).toHaveClass(/is-synth/)
   await page.locator('[data-channel="cello"]').click()
   await expect(page.locator('[data-channel="cello"]')).toHaveAttribute('aria-pressed', 'true')

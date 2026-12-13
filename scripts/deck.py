@@ -257,7 +257,8 @@ shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
 dparts = [drawer, sc.objects['dkeys_floor'], sc.objects['rack_glass']]
 shoot('drawer', 0, DY - 2.15, 15.2 + 2 * M, 4.3 + 2 * M, dparts, shadow=False)
 rx, ry, rr = L['reels'][0]
-shoot('reel', rx, ry, rr * 2 + 0.1, rr * 2 + 0.1, [o for o in reels if o.name.endswith('0') or o.name.startswith('tooth0')], shadow=False)
+# Just the hub: the tape wound on it is drawn live, so the spools can fill and empty as it plays.
+shoot('reel', rx, ry, 0.8, 0.8, [o for o in reels if o.name == 'hub0' or o.name.startswith('tooth0')], shadow=False)
 r = L['keyrects'][0]
 shoot('key', *rect_c(r), r[2] + 0.3, r[3] + 0.3, [keys[0]], shadow=False)
 r = L['synthkeys'][0]

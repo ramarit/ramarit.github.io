@@ -16,6 +16,9 @@ const circle = ([x, y, r]: R, top = FH / 2) => at([x - r, y - r, r * 2, r * 2], 
 const pad = (r: R, p: number) => [r[0] - p, r[1] - p, r[2] + 2 * p, r[3] + 2 * p]
 
 const bay = L.bay
+// The cassette's window, and the reel centres inside it (SVG units: y down from its top).
+const win = L.window
+const reelsIn = L.reels.map(([x, y]) => [x - win[0], win[1] + win[3] - y])
 const meter = L.meter
 const brand: R = [L.deck[0] + 0.8, bay[1] + bay[3] + 0.25, 15.2 - 1.6, 1.0]
 const channels = ['Piano', 'Glass', 'Cello', 'Choir']
@@ -79,10 +82,27 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
 
       <!-- Printed on the cassette's label. -->
       <p class="deck-label" style={at(L.label)} aria-hidden="true">
-        <span>Systems music</span>
+        <span class="deck-label-mark"><img src="/favicon.ico" alt="" width="16" height="16" />Systems music</span>
         <span class="deck-label-sub">after Brian Eno, <i>Music for Airports</i></span>
       </p>
-      {L.reels.map((r) => <img class="deck-reel" data-reel src="/deck/reel.webp" alt="" style={circle([r[0], r[1], r[2] + 0.05])} />)}
+      <!-- The tape: two spools (one emptying into the other as it plays) and the strip between
+           them, seen through the cassette's window; the hubs turn on top. Drawn in scene units. -->
+      <svg class="deck-tape" data-tape style={at(win)} viewBox={`0 0 ${win[2]} ${win[3]}`} aria-hidden="true">
+        <defs>
+          <clipPath id="tape-window"><rect width={win[2]} height={win[3]} rx={win[3] / 2} /></clipPath>
+          <radialGradient id="tape-pack">
+            <stop offset="0.3" stop-color="#3b2a20" />
+            <stop offset="0.86" stop-color="#2a1d16" />
+            <stop offset="0.97" stop-color="#4a372b" />
+            <stop offset="1" stop-color="#1c130e" />
+          </radialGradient>
+        </defs>
+        <g clip-path="url(#tape-window)">
+          <path class="tape-strip" data-tape-strip d="" />
+          {reelsIn.map(([cx, cy]) => <circle class="tape-pack" data-pack cx={cx} cy={cy} r="0.8" fill="url(#tape-pack)" />)}
+        </g>
+      </svg>
+      {L.reels.map((r) => <img class="deck-reel" data-reel src="/deck/reel.webp" alt="" style={circle([r[0], r[1], 0.4])} />)}
 
       <!-- The meter: drawn as light behind the glass, so the render's reflection stays on top. -->
       <div class="deck-meter" style={at(pad(meter, -0.25))} aria-hidden="true">
@@ -151,20 +171,23 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
        loop's period; the note sounds as it crosses the top. -->
   <aside class="deck-loops" aria-labelledby="loops-title">
+    <header class="deck-loops-head">
+      <p class="eyebrow">Sound</p>
+      <h2 class="deck-loops-title" id="loops-title">Loops, none the same length</h2>
+    </header>
     <div class="deck-orrery">
       <canvas data-orrery aria-hidden="true"></canvas>
       <p class="deck-orrery-read mono" data-orrery-read aria-live="polite"></p>
     </div>
     <!-- Recording: a take loops at the length it was played, layered over the others. -->
     <div class="deck-record">
-      <button type="button" class="deck-rec" data-rec aria-pressed="false">
+      <button type="button" class="btn deck-rec" data-rec aria-pressed="false">
         <span class="deck-rec-dot" aria-hidden="true"></span>
         <span data-rec-label>Record a loop</span>
       </button>
-      <button type="button" class="deck-clear" data-clear hidden>Clear yours</button>
+      <button type="button" class="btn deck-clear" data-clear hidden>Clear yours</button>
       <p class="deck-rec-status" data-added aria-live="polite">Play a phrase on the synth; it loops when you stop.</p>
     </div>
-    <h2 class="deck-loops-title mono" id="loops-title">Loops, none the same length</h2>
     <ul class="deck-legend mono" aria-label="Instruments">
       <li style="--c: var(--v-piano)">Piano</li>
       <li style="--c: var(--v-glass)">Glass</li>

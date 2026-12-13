@@ -23,6 +23,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const play = dialog.querySelector<HTMLButtonElement>('[data-deck-play]')
   const stop = dialog.querySelector<HTMLButtonElement>('[data-deck-stop]')
   const knob = dialog.querySelector<HTMLElement>('[data-knob-volume]')
+  const packs = [...dialog.querySelectorAll<SVGCircleElement>('[data-pack]')]
+  const strip = dialog.querySelector<SVGPathElement>('[data-tape-strip]')
   const device = dialog.querySelector<HTMLElement>('.deck-device')
   const drawer = dialog.querySelector<HTMLElement>('[data-drawer]')
   const synthKey = dialog.querySelector<HTMLButtonElement>('[data-deck-synth]')
@@ -149,7 +151,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
 
   // ── The deck, animated while it's open ──
   let raf = 0
-  let angle = 0
+  const angles = [0, 0]
   let last = 0
   let needleAt = 0
   const still = reduceMotion()
@@ -157,9 +159,30 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
     last = now
     const level = music.playing ? music.level() : 0
-    // Reels: a steady play speed, a touch faster on loud passages.
-    if (!still && music.playing) angle = (angle + dt * (110 + level * 140)) % 360
-    reels.forEach((r, i) => (r.style.transform = `rotate(${(i ? angle * 1.35 : angle).toFixed(1)}deg)`))
+    // The tape: a 20-minute side, the left spool emptying into the right, then turning over.
+    const SIDE = 1200
+    const t = music.elapsed() % (SIDE * 2)
+    const f = t < SIDE ? t / SIDE : 2 - t / SIDE
+    const HUB = 0.36
+    const FULL = 1.3
+    // Wound tape is area: a spool's radius goes with the square root of what's on it.
+    const radii = [Math.sqrt(HUB ** 2 + (FULL ** 2 - HUB ** 2) * (1 - f)), Math.sqrt(HUB ** 2 + (FULL ** 2 - HUB ** 2) * f)]
+    packs.forEach((c, i) => c.setAttribute('r', radii[i].toFixed(3)))
+    if (strip && packs.length === 2) {
+      // The strip: from under one spool to under the other, along the window's bottom guides.
+      const [a, b] = packs.map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))])
+      strip.setAttribute(
+        'd',
+        `M${a[0].toFixed(3)} ${(a[1] + radii[0]).toFixed(3)} L${(a[0] + 0.5).toFixed(3)} 1.5 L${(b[0] - 0.5).toFixed(3)} 1.5 L${b[0].toFixed(3)} ${(b[1] + radii[1]).toFixed(3)}`,
+      )
+    }
+    // Hubs: the tape moves at one speed, so the emptier spool turns faster (and loud passages
+    // nudge it along).
+    if (!still && music.playing) {
+      const speed = 70 * (1 + level * 0.6)
+      radii.forEach((r, i) => (angles[i] = (angles[i] + (dt * speed) / r) % 360))
+    }
+    reels.forEach((r, i) => (r.style.transform = `rotate(${angles[i].toFixed(1)}deg)`))
     // The needle has a little weight to it.
     needleAt += (level - needleAt) * Math.min(1, dt * 9)
     needle?.setAttribute('transform', `rotate(${(-48 + needleAt * 96).toFixed(1)} 60 64)`)
@@ -174,8 +197,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     raf = requestAnimationFrame(frame)
   }
 
+  // Where there's room for it, the synth is simply out; the Synth key still puts it away.
+  const roomy = window.matchMedia('(min-width: 1000px) and (min-height: 820px)')
+  let synthChosen: boolean | null = null
   const open = () => {
     if (!dialog.open) dialog.showModal()
+    setSynth(synthChosen ?? roomy.matches)
     last = 0
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(frame)
@@ -195,7 +222,10 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     if (target?.closest('[data-deck-close]')) return close()
     if (target?.closest('[data-deck-play]')) return void start()
     if (target?.closest('[data-deck-stop]')) return halt()
-    if (target?.closest('[data-deck-synth]')) return setSynth(!device?.classList.contains('is-synth'))
+    if (target?.closest('[data-deck-synth]')) {
+      synthChosen = !device?.classList.contains('is-synth')
+      return setSynth(synthChosen)
+    }
     if (!music.playing || dialog.contains(target)) return
     // The page as an instrument: its own items, its own notes.
     const pill = target?.closest('.skill-pills li')
