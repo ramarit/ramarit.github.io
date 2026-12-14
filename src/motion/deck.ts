@@ -34,15 +34,14 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const channelButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-channel]')]
   dialog.querySelectorAll<HTMLElement>('[data-lamp]').forEach((li) => leds.set(li.dataset.lamp as VoiceName, li))
   const rows = new Map(channelButtons.map((b) => [b.dataset.channel as VoiceName, b]))
-  // The synth plays every lit voice; at least one stays lit.
+  // The synth plays one voice at a time, so every loop recorded from it is one instrument.
   const chosen = (): VoiceName[] =>
     channelButtons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.channel as VoiceName)
   channelButtons.forEach((b) =>
     b.addEventListener('click', () => {
-      const on = b.getAttribute('aria-pressed') === 'true'
-      if (on && chosen().length === 1) return
-      b.setAttribute('aria-pressed', String(!on))
-      if (!on && music.playing) strike(0)
+      if (b.getAttribute('aria-pressed') === 'true') return
+      channelButtons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+      if (music.playing) strike(0)
     }),
   )
   const flash: Record<VoiceName, number> = { piano: 0, glass: 0, cello: 0, choir: 0 }

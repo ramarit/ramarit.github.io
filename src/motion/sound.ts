@@ -430,6 +430,25 @@ export function createSoundtrack(): Soundtrack {
   let playing = false
   // This instance's loops: the score, plus whatever the listener adds.
   const loops: Loop[] = LOOPS.map((l) => ({ ...l }))
+  // The three ambient loops start as three different instruments, picked fresh each visit, each
+  // on a note that voice already plays in the score (so it sits in that voice's register).
+  {
+    const pool: VoiceName[] = ['piano', 'glass', 'cello', 'choir']
+    for (let k = pool.length - 1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k + 1))
+      ;[pool[k], pool[j]] = [pool[j], pool[k]]
+    }
+    loops
+      .filter((l) => l.ambient)
+      .forEach((l, k) => {
+        const voice = pool[k % pool.length]
+        const from = LOOPS.filter((s) => !s.ambient && s.voice === voice)
+        const pick = from[Math.floor(Math.random() * from.length)]
+        l.voice = voice
+        l.note = pick.note
+        l.vel = pick.vel
+      })
+  }
   // The listener's notes, all takes together; past this the oldest take makes way.
   const MAX_ADDED = 64
   let take: { start: number; notes: { at: number; step: number; voice: VoiceName }[] } | null = null
