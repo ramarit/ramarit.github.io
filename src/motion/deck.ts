@@ -1,5 +1,5 @@
 import { ensureSoundtrack } from './audio'
-import type { Control, VoiceName } from './sound'
+import { motorHz, type Control, type VoiceName } from './sound'
 import { reduceMotion } from './core'
 import { getField } from './gl/field'
 import { createOrrery } from './orrery'
@@ -10,8 +10,9 @@ import { createOrrery } from './orrery'
  * press. While open, its reels turn, the VU needle follows the output and each channel's lamp
  * shows its voice and flashes on every note. Closing it leaves the music playing.
  *
- * The Synth key slides a drawer of seven keys out from under the deck (D Lydian; A–J on a
- * keyboard). While the music plays the page is an instrument too: pills, project cards and the
+ * Under the deck, a modular rack: the four voices patched into a mixer, and the mix through
+ * Tape, Tremolo and Space to Out, every knob live. The Synth key brings out the synth beside it:
+ * seven keys (D Lydian; A–J on a keyboard). While the music plays the page is an instrument too: pills, project cards and the
  * nav each play one of those keys, and the key lights up in the drawer.
  */
 export function setupDeck(track: (event: string, props?: Record<string, unknown>) => void) {
@@ -25,11 +26,11 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const knob = dialog.querySelector<HTMLElement>('[data-knob-volume]')
   const packs = [...dialog.querySelectorAll<SVGCircleElement>('[data-pack]')]
   const strip = dialog.querySelector<SVGPathElement>('[data-tape-strip]')
-  const device = dialog.querySelector<HTMLElement>('.deck-device')
-  const drawer = dialog.querySelector<HTMLElement>('[data-drawer]')
+  const synthUnit = dialog.querySelector<HTMLElement>('[data-synth-unit]')
   const synthKey = dialog.querySelector<HTMLButtonElement>('[data-deck-synth]')
   const skeys = [...dialog.querySelectorAll<HTMLButtonElement>('[data-skey]')]
   const KEYMAP = 'asdfghj'
+  const roomy = window.matchMedia('(min-width: 1000px) and (min-aspect-ratio: 4/3)')
   const leds = new Map<VoiceName, HTMLElement>()
   const channelButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-channel]')]
   dialog.querySelectorAll<HTMLElement>('[data-lamp]').forEach((li) => leds.set(li.dataset.lamp as VoiceName, li))
@@ -79,7 +80,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   rec?.addEventListener('click', async () => {
     if (music.recording) return endTake()
     if (!music.playing) await start()
-    setSynth(true)
+    setSynth(true, true)
     music.beginTake()
     showRec()
     say('Recording… play the synth (or A–J), then press Rec again to loop it.')
@@ -97,25 +98,39 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   showRec()
   dialog.addEventListener('close', endTake)
 
-  // The modular rack. Each effect's knob sets its control (0..1, 0.5 as tuned): drag up and
-  // down, the wheel, or arrow keys; a double-click puts it back.
-  const CONTROL: Record<string, Control> = { tape: 'tape', tremolo: 'tremolo', space: 'space' }
-  const WORDS: Record<Control, [string, string]> = { tape: ['Clean', 'Worn'], tremolo: ['Still', 'Fast'], space: ['Dry', 'Vast'] }
+  // The modular rack. Every knob is one of the engine's controls (0..1, 0.5 as tuned): drag up
+  // and down, the wheel, or arrow keys; a double-click puts it back.
+  const WORDS: Record<Control, [string, string]> = {
+    wow: ['Steady', 'Wobbly'],
+    drive: ['Clean', 'Driven'],
+    rate: ['Slow', 'Fast'],
+    depth: ['Shallow', 'Deep'],
+    size: ['Dry', 'Vast'],
+    echo: ['Less echo', 'More echo'],
+    piano: ['Quieter', 'Louder'],
+    vibes: ['Quieter', 'Louder'],
+    cello: ['Quieter', 'Louder'],
+    choir: ['Quieter', 'Louder'],
+  }
+  const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
   const modLed = (id: string) => dialog.querySelector<HTMLElement>(`[data-mod-led="${id}"]`)
-  const ledIn = modLed('in0')
+  const ledVoice = new Map(VOICES.map((v) => [v, [modLed(v), modLed(`mix-${v}`)]]))
   const ledTape = modLed('tape0')
   const ledTrem = modLed('tremolo0')
   const ledSpace = modLed('space0')
   const ledOut = [0, 1, 2, 3].map((k) => modLed(`out${k}`))
   dialog.querySelectorAll<HTMLElement>('[data-mod-knob]').forEach((el) => {
-    const name = CONTROL[el.dataset.modKnob ?? '']
-    if (!name) return
+    const name = el.dataset.modKnob as Control
+    if (!(name in WORDS)) return
     const [lo, hi] = WORDS[name]
     const show = () => {
       const v = music.controls[name]
       el.style.setProperty('--turn', `${(-135 + v * 270).toFixed(1)}deg`)
       el.setAttribute('aria-valuenow', String(Math.round(v * 100)))
-      el.setAttribute('aria-valuetext', Math.abs(v - 0.5) < 0.01 ? 'As tuned' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`)
+      el.setAttribute(
+        'aria-valuetext',
+        Math.abs(v - 0.5) < 0.01 ? 'As tuned' : v < 0.01 && VOICES.includes(name as VoiceName) ? 'Off' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`,
+      )
     }
     const set = (v: number) => {
       music.setControl(name, v)
@@ -153,36 +168,42 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       set(music.controls[name] + by)
     })
   })
-  // Each note runs down the patch: a pulse along every cable in turn, In to Out. At most a few a
-  // second, so a busy passage doesn't turn the cables into strobes.
-  const cables = [...dialog.querySelectorAll<SVGPathElement>('[data-cable]')]
-  let lastPulse = 0
-  let inFlash = 0
-  music.onNote(() => {
-    inFlash = 1
-    const now = performance.now()
-    if (now - lastPulse < 350 || still || !dialog.open) return
-    lastPulse = now
-    cables.forEach((c, i) =>
-      c.animate(
-        [
-          { strokeDashoffset: 9, opacity: 1 },
-          { strokeDashoffset: -100, opacity: 1 },
-        ],
-        { duration: 520, delay: i * 380, easing: 'cubic-bezier(.45,0,.55,1)' },
-      ),
+  // Each note runs down the patch: along its voice's cable into the mixer, then cable by cable
+  // through the effects to Out. At most a few a second, so a busy passage doesn't strobe.
+  const voiceCables = new Map(VOICES.map((v) => [v, dialog.querySelector<SVGPathElement>(`[data-cable-voice="${v}"]`)]))
+  const chain = [...dialog.querySelectorAll<SVGPathElement>('[data-cable-chain]')]
+  const lastPulse: Record<VoiceName | 'chain', number> = { piano: 0, vibes: 0, cello: 0, choir: 0, chain: 0 }
+  const vflash: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: 0, choir: 0 }
+  const pulse = (c: SVGPathElement | null, delay: number) =>
+    c?.animate(
+      [
+        { strokeDashoffset: 9, opacity: 1 },
+        { strokeDashoffset: -100, opacity: 1 },
+      ],
+      { duration: 520, delay, easing: 'cubic-bezier(.45,0,.55,1)' },
     )
+  music.onNote((voice) => {
+    vflash[voice] = 1
+    const now = performance.now()
+    if (still || !dialog.open || now - lastPulse[voice] < 350) return
+    lastPulse[voice] = now
+    pulse(voiceCables.get(voice) ?? null, 0)
+    if (now - lastPulse.chain < 350) return
+    lastPulse.chain = now
+    chain.forEach((c, i) => pulse(c, 380 + i * 380))
   })
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
   const rackFrame = (dt: number, level: number) => {
-    inFlash *= Math.pow(0.02, dt)
-    ledIn?.style.setProperty('--on', Math.min(1, inFlash).toFixed(3))
+    for (const v of VOICES) {
+      vflash[v] *= Math.pow(0.02, dt)
+      const on = Math.min(1, vflash[v]).toFixed(3)
+      for (const l of ledVoice.get(v) ?? []) l?.style.setProperty('--on', on)
+    }
     const c = music.controls
-    ledTape?.style.setProperty('--on', (0.15 + c.tape * 0.75).toFixed(3))
-    ledSpace?.style.setProperty('--on', (0.15 + c.space * 0.75).toFixed(3))
-    // The tremolo lamp beats at the motor's rate.
-    const hz = 1.5 + 5 * c.tremolo
-    const beat = c.tremolo < 0.02 ? 0.15 : 0.15 + 0.75 * (0.5 + 0.5 * Math.sin((performance.now() / 1000) * hz * Math.PI * 2))
+    ledTape?.style.setProperty('--on', (0.15 + ((c.wow + c.drive) / 2) * 0.75).toFixed(3))
+    ledSpace?.style.setProperty('--on', (0.15 + ((c.size + c.echo) / 2) * 0.75).toFixed(3))
+    // The tremolo lamp beats at the motor's rate, as deep as the motor swings.
+    const beat = 0.15 + 0.75 * Math.min(1, c.depth * 1.4) * (0.5 + 0.5 * Math.sin((performance.now() / 1000) * motorHz() * Math.PI * 2))
     ledTrem?.style.setProperty('--on', beat.toFixed(3))
     // Out: a four-lamp level meter, bottom up.
     ledOut.forEach((l, k) => l?.style.setProperty('--on', clamp01(level * 4 - (3 - k)).toFixed(3)))
@@ -202,10 +223,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const field = getField()
     if (field) field.state.vel = Math.max(-1.5, Math.min(1.5, field.state.vel + (i % 2 ? 0.35 : -0.35)))
   }
-  const setSynth = (on: boolean) => {
-    device?.classList.toggle('is-synth', on)
+  const setSynth = (on: boolean, reveal = false) => {
+    const was = dialog.classList.contains('is-synth')
+    dialog.classList.toggle('is-synth', on)
     synthKey?.setAttribute('aria-pressed', String(on))
-    if (drawer) drawer.inert = !on
+    // Stacked (a phone), it comes out below the rack: bring it into view.
+    if (on && !was && reveal && !roomy.matches) synthUnit?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })
   }
   skeys.forEach((key, i) =>
     key.addEventListener('pointerdown', (e) => {
@@ -222,7 +245,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     }),
   )
   dialog.addEventListener('keydown', (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !device?.classList.contains('is-synth')) return
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !dialog.classList.contains('is-synth')) return
     const i = KEYMAP.indexOf(e.key.toLowerCase())
     if (i < 0 || (e.target as Element).closest('[role="slider"]')) return
     e.preventDefault()
@@ -293,8 +316,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     raf = requestAnimationFrame(frame)
   }
 
-  // Where there's room for it, the synth is simply out; the Synth key still puts it away.
-  const roomy = window.matchMedia('(min-width: 1000px) and (min-height: 820px)')
+  // Where there's room for it (beside the deck), the synth is simply out; the Synth key still puts
+  // it away.
   let synthChosen: boolean | null = null
   const open = () => {
     pictures()
@@ -335,8 +358,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     if (target?.closest('[data-deck-play]')) return void start()
     if (target?.closest('[data-deck-stop]')) return halt()
     if (target?.closest('[data-deck-synth]')) {
-      synthChosen = !device?.classList.contains('is-synth')
-      return setSynth(synthChosen)
+      synthChosen = !dialog.classList.contains('is-synth')
+      return setSynth(synthChosen, true)
     }
     if (!music.playing || dialog.contains(target)) return
     // The page as an instrument: its own items, its own notes.

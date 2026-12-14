@@ -1,7 +1,7 @@
 ---
 // The soundtrack's player, opened from the header's play button: a graphite deck rendered in
 // Blender (public/deck/, scene script in scripts/deck.py), with its moving parts live on top:
-// reels, a backlit meter, lamps, keys and a volume knob. A synth drawer slides out beneath it.
+// reels, a backlit meter, lamps, keys and a volume knob. Under it, a modular rack; beside it, a synth.
 // Everything is placed in the render's own units (deck-layout.json), so it lines up exactly.
 import L from './deck-layout.json'
 import mark from '../assets/ra-mark.svg?raw'
@@ -30,75 +30,71 @@ const keys = [
   { id: 'stop', label: 'Stop' },
   { id: 'synth', label: 'Synth' },
 ]
-// The drawer frame: its scene top is y=0 plus the margin.
+// The synth's frame (rendered as the deck's old drawer): its scene top is y=0 plus the margin.
 const DW = 15.2 + 2 * M
 const DH = 4.3 + 2 * M
 const dtop = M
 const dat = (r: R) => at(r, dtop, DW / 2)
 const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
 const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
-// The modular rack under the deck (L.modular, its own frame: the case plus the margin round it).
-// Signal runs left to right: In (from the deck), Tape, Tremolo, Space, Out.
+// The modular rack under the deck (L.modular: its own frame, the case plus the margin round it).
+// Top row: the four voices patched into the mixer. Bottom row: the mix through Tape, Tremolo and
+// Space, to Out. Every knob is one of the engine's controls (a voice's is its level).
 const MOD = L.modular
 const MH = MOD.case[3] + 2 * M
 const mat = (r: R) => at(r, MH / 2)
 const mcircle = ([x, y, r]: R) => mat([x - r, y - r, r * 2, r * 2])
-const MODS: Record<string, { name: string; knob?: string; help?: string }> = {
-  in: { name: 'In' },
-  tape: { name: 'Tape', knob: 'Wear', help: 'Tape wear: wow, flutter and hiss' },
-  tremolo: { name: 'Tremolo', knob: 'Rate', help: 'Tremolo rate, on the vibes' },
-  space: { name: 'Space', knob: 'Size', help: 'Space: the hall and its echoes' },
-  out: { name: 'Out' },
+const voices = ['piano', 'vibes', 'cello', 'choir']
+const NAME: Record<string, string> = { mix: 'Mix', tape: 'Tape', tremolo: 'Tremolo', space: 'Space', out: 'Out', piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
+const KNOB: Record<string, [string, string]> = {
+  wow: ['Wow', 'Tape: wow and flutter'],
+  drive: ['Drive', 'Tape: drive and hiss'],
+  rate: ['Rate', 'Tremolo rate, on the vibes'],
+  depth: ['Depth', 'Tremolo depth, on the vibes'],
+  size: ['Size', 'Space: the size of the hall'],
+  echo: ['Echo', 'Space: the tape echo'],
+  ...Object.fromEntries(voices.map((v) => [v, ['Level', `${NAME[v]} level`]])),
 }
-// Patch cables, jack to jack: scene → SVG units (y down), each sagging under its own weight.
+type Mod = { id: string; rect: R; jacks: Record<string, R>; leds: R[]; knobs: Record<string, R> }
+const mods = MOD.mods as unknown as Mod[]
+// Each lamp's name and colour: a voice's lamp (and the mixer's lamp over its in) in its colour.
+const lamp = (m: Mod, i: number): [string, string] => {
+  if (voices.includes(m.id)) return [m.id, `var(--v-${m.id})`]
+  if (m.id === 'mix') {
+    const v = [...voices].reverse()[i]
+    return [`mix-${v}`, `var(--v-${v})`]
+  }
+  return [`${m.id}${i}`, m.id === 'out' ? ['#ff5a4a', '#ffc14a', '#d4ff3a', '#d4ff3a'][i] : '#d4ff3a']
+}
+// Patch cables, jack to jack: scene → SVG units (y down). Across a row they bow down a little
+// (more the longer they run); the mixer's out drops straight to Tape, bowing aside.
 const toSvg = ([x, y]: number[]) => [x + FW / 2, MH / 2 - y]
-const jackOf = (id: string, j: string) => toSvg((MOD.mods.find((m) => m.id === id)!.jacks as Record<string, number[]>)[j])
+const jackOf = (id: string, j: string) => toSvg(mods.find((m) => m.id === id)!.jacks[j])
+const f = (n: number) => n.toFixed(3)
+const cable = (a: string, aj: string, b: string, bj: string, color: string, data: Record<string, string>) => {
+  const [x1, y1] = jackOf(a, aj)
+  const [x2, y2] = jackOf(b, bj)
+  const dx = Math.abs(x2 - x1)
+  const d =
+    dx < 0.5
+      ? `M${f(x1)} ${f(y1)} C${f(x1 - 0.32)} ${f(y1 + (y2 - y1) * 0.35)} ${f(x2 - 0.32)} ${f(y2 - (y2 - y1) * 0.35)} ${f(x2)} ${f(y2)}`
+      : `M${f(x1)} ${f(y1)} C${f(x1)} ${f(y1 + 0.3 + dx * 0.07)} ${f(x2)} ${f(y2 + 0.3 + dx * 0.07)} ${f(x2)} ${f(y2)}`
+  return { color, a: [x1, y1], b: [x2, y2], d, data }
+}
+const CHAIN = '#ff7a66'
 const CABLES = [
-  ['in', 'tape', '#d4ff3a'],
-  ['tape', 'tremolo', '#ff7a66'],
-  ['tremolo', 'space', '#9fb0ff'],
-  ['space', 'out', '#e8e4da'],
-].map(([a, b, color]) => {
-  const [x1, y1] = jackOf(a, 'out')
-  const [x2, y2] = jackOf(b, 'in')
-  const sag = 0.9 + Math.abs(x2 - x1) * 0.25
-  return { color, a: [x1, y1], b: [x2, y2], d: `M${x1.toFixed(3)} ${y1.toFixed(3)} C${x1.toFixed(3)} ${(y1 + sag).toFixed(3)} ${x2.toFixed(3)} ${(y2 + sag).toFixed(3)} ${x2.toFixed(3)} ${y2.toFixed(3)}` }
-})
+  // Longest first, so the shorter ones lie over them.
+  ...[...voices].reverse().map((v) => cable(v, 'out', 'mix', v, `var(--v-${v})`, { 'data-cable-voice': v })),
+  cable('mix', 'out', 'tape', 'in', CHAIN, { 'data-cable-chain': '0' }),
+  cable('tape', 'out', 'tremolo', 'in', CHAIN, { 'data-cable-chain': '1' }),
+  cable('tremolo', 'out', 'space', 'in', CHAIN, { 'data-cable-chain': '2' }),
+  cable('space', 'out', 'out', 'in', CHAIN, { 'data-cable-chain': '3' }),
+]
 ---
 
 <dialog class="deck" data-deck aria-labelledby="deck-title">
   <div class="deck-main">
-  <div class="deck-device" style={`--fw:${FW};--fh:${FH};--dw:${DW};--dh:${DH}`}>
-    <!-- The synth drawer, behind the deck until opened. -->
-    <div class="deck-drawer" data-drawer inert>
-      <img class="deck-img" data-src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
-      <!-- The channel rack: which voices the keys play. Any combination; one at least. -->
-      <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
-        <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
-        {
-          channels.map((name, i) => (
-            <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
-              <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
-              <span class="deck-row-name">{name}</span>
-              <span class="deck-row-meter" aria-hidden="true"><span /></span>
-              <span class="deck-row-switch" aria-hidden="true" />
-            </button>
-          ))
-        }
-      </div>
-      <div class="deck-synth" role="group" aria-label="Synth keys">
-        {
-          L.synthkeys.map((r, i) => (
-            <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}`}>
-              <img data-src="/deck/synthkey.webp" alt="" />
-              <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
-              <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
-            </button>
-          ))
-        }
-      </div>
-    </div>
-
+  <div class="deck-device" style={`--fw:${FW};--fh:${FH}`}>
     <div class="deck-unit">
       <img class="deck-img" data-src="/deck/deck.webp" alt="" width="1408" height="896" decoding="async" />
 
@@ -208,43 +204,45 @@ const CABLES = [
       </div>
     </div>
   </div>
-    <!-- The modular rack: the deck's sound runs out of In, through the effects, to Out. Each
-         effect's knob is live; its lamp shows what it's doing; the cables carry a pulse per note. -->
-    <div class="mod" style={`--mh:${MH}`} role="group" aria-label="Effects rack">
-      <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="992" decoding="async" />
+    <!-- The modular rack: the voices into the mixer, the mix through the effects to Out. Every
+         knob is live; the lamps show what each module is doing; the cables carry a pulse per note. -->
+    <div class="mod" style={`--mh:${MH}`} role="group" aria-label="Modular rack">
+      <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="1664" decoding="async" />
       {
-        MOD.mods.map((m) => {
-          const info = MODS[m.id]
+        mods.map((m) => {
           const [x, y, w, h] = m.rect
           return (
             <>
-              <p class="mod-name mono" aria-hidden="true" style={mat([x, y + h - 0.95, w, 0.5])}>{info.name}</p>
-              {m.leds.map(([lx, ly], i) => (
-                <span class="mod-led" data-mod-led={`${m.id}${i}`} aria-hidden="true" style={mcircle([lx, ly, 0.13])} />
-              ))}
-              {Object.entries(m.jacks).map(([j, [jx, jy]]) => (
-                <span class="mod-jack-label mono" aria-hidden="true" style={mat([jx - 0.5, jy + 0.3, 1, 0.3])}>{j}</span>
-              ))}
-              {m.knob && (
+              <p class="mod-name mono" aria-hidden="true" style={mat([x, y + h - 0.95, w, 0.5])}>{NAME[m.id]}</p>
+              {m.leds.map(([lx, ly], i) => {
+                const [id, c] = lamp(m, i)
+                return <span class="mod-led" data-mod-led={id} aria-hidden="true" style={`${mcircle([lx, ly, 0.13])};--c:${c}`} />
+              })}
+              {Object.entries(m.jacks)
+                .filter(([j]) => j === 'in' || j === 'out')
+                .map(([j, [jx, jy]]) => (
+                  <span class="mod-jack-label mono" aria-hidden="true" style={mat([jx - 0.5, jy + 0.28, 1, 0.3])}>{j}</span>
+                ))}
+              {Object.entries(m.knobs).map(([k, [kx, ky, kr]]) => (
                 <>
-                  <div class="mod-knob" data-mod-knob={m.id} role="slider" tabindex="0" aria-label={info.help} aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" style={mcircle([m.knob[0], m.knob[1], m.knob[2] + 0.12])}>
+                  <div class="mod-knob" data-mod-knob={k} role="slider" tabindex="0" aria-label={KNOB[k][1]} aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" style={mcircle([kx, ky, kr + 0.12])}>
                     <img data-src="/deck/mknob.webp" alt="" />
                     <span class="mod-knob-mark" aria-hidden="true" />
                   </div>
-                  <span class="mod-knob-label mono" aria-hidden="true" style={mat([m.knob[0] - 0.8, m.knob[1] - m.knob[2] - 0.5, 1.6, 0.3])}>{info.knob}</span>
+                  <span class="mod-knob-label mono" aria-hidden="true" style={mat([kx - 0.6, ky - kr - 0.5, 1.2, 0.3])}>{KNOB[k][0]}</span>
                 </>
-              )}
+              ))}
             </>
           )
         })
       }
       <svg class="mod-cables" viewBox={`0 0 ${FW} ${MH}`} aria-hidden="true">
         {
-          CABLES.map((c, i) => (
+          CABLES.map((c) => (
             <g style={`--c:${c.color}`}>
               <path class="mod-cable-shade" d={c.d} />
               <path class="mod-cable" d={c.d} />
-              <path class="mod-cable-pulse" data-cable={i} d={c.d} pathLength="100" />
+              <path class="mod-cable-pulse" {...c.data} d={c.d} pathLength="100" />
               {[c.a, c.b].map(([px, py]) => (
                 <>
                   <circle class="mod-plug" cx={px} cy={py} r="0.2" />
@@ -264,6 +262,36 @@ const CABLES = [
       Versilian Studios (CC0)</span>
     </p>
   </div>
+
+  <!-- The synth, a unit of its own: seven keys, and which voice they play. -->
+  <section class="deck-synth-unit" data-synth-unit aria-label="Synth" style={`--dw:${DW};--dh:${DH}`}>
+    <img class="deck-img" data-src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
+    <!-- The channel rack: which voice the keys play, one at a time. -->
+    <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
+      <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
+      {
+        channels.map((name, i) => (
+          <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
+            <span class="deck-row-name">{name}</span>
+            <span class="deck-row-meter" aria-hidden="true"><span /></span>
+            <span class="deck-row-switch" aria-hidden="true" />
+          </button>
+        ))
+      }
+    </div>
+    <div class="deck-synth" role="group" aria-label="Synth keys">
+      {
+        L.synthkeys.map((r, i) => (
+          <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}`}>
+            <img data-src="/deck/synthkey.webp" alt="" />
+            <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
+            <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
+          </button>
+        ))
+      }
+    </div>
+  </section>
 
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
        loop's period; the note sounds as it crosses the top. -->

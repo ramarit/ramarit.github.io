@@ -409,15 +409,22 @@ img {
 }
 .deck[open] {
   display: grid;
+  grid-template-areas: 'main' 'synth' 'loops';
   gap: 1.5rem 2.5rem;
   justify-items: center;
+}
+.deck-main {
+  grid-area: main;
+}
+.deck-loops {
+  grid-area: loops;
 }
 /* The deck itself: sized so it fits with its drawer open, and the unit everything inside is
    measured in. */
 .deck-main {
   position: relative;
-  /* Tall enough for the deck, its drawer and the rack under them. */
-  width: min(46rem, calc(100vw - 1.5rem), calc((100dvh - 8rem) * 0.9));
+  /* The deck and the rack under it: about 1.17 times as tall as wide, plus the credits. */
+  width: min(46rem, calc(100vw - 1.5rem), calc((100dvh - 6rem) * 0.85));
   container-type: inline-size;
 }
 /* A soft pool of light on the desk under it, so the deck sits somewhere instead of floating. */
@@ -440,16 +447,23 @@ img {
   width: min(22rem, calc(100vw - 1.5rem));
 }
 /* Wide screens: the loops sit beside the deck. Otherwise below it, and the lightbox scrolls. */
+/* Wide screens: the deck and its rack on the left; the loops and the synth beside them. */
 @media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
+  .deck {
+    --deck-w: min(46rem, calc(100vw - 30rem), calc((100dvh - 6rem) * 0.85));
+  }
   .deck[open] {
     grid-template-columns: auto auto;
+    grid-template-rows: 1fr auto;
+    grid-template-areas: 'main loops' 'main synth';
     align-items: center;
   }
   .deck-main {
-    width: min(46rem, calc(100vw - 27rem), calc((100dvh - 8rem) * 0.9));
+    width: var(--deck-w);
   }
   .deck-loops {
-    width: min(22rem, calc(100dvh - 12rem));
+    align-self: end;
+    width: min(22rem, calc(100dvh - 30rem));
   }
 }
 .deck {
@@ -535,11 +549,6 @@ img {
   --u: calc(100cqw / var(--fw));
   position: relative;
   height: calc(var(--fh) * var(--u));
-  transition: height 0.7s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.deck-device.is-synth {
-  /* The drawer's body tucks 0.4 under the deck's; its frame carries a margin top and bottom. */
-  height: calc((var(--fh) - (var(--fw) - 16) - 0.4 + var(--dh)) * var(--u));
 }
 .deck-img {
   display: block;
@@ -564,18 +573,33 @@ img {
 .deck-synth > * {
   position: absolute;
 }
-.deck-drawer {
-  position: absolute;
-  z-index: 1;
-  left: calc((var(--fw) - var(--dw)) / 2 * var(--u));
-  width: calc(var(--dw) * var(--u));
-  /* Open: its body's top edge just under the deck's bottom edge. */
-  top: calc((var(--fh) - (var(--fw) - 16) - 0.4) * var(--u));
-  transform: translateY(calc(-4.6 * var(--u)));
-  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+/* The synth: a unit of its own, out when the Synth key is down. */
+.deck-synth-unit {
+  grid-area: synth;
+  position: relative;
+  width: min(34rem, calc(100vw - 1.5rem));
+  container-type: inline-size;
 }
-.is-synth .deck-drawer {
-  transform: none;
+.deck-synth-unit > * {
+  --u: calc(100cqw / var(--dw));
+}
+.deck:not(.is-synth) .deck-synth-unit {
+  display: none;
+}
+.deck.is-synth .deck-synth-unit {
+  animation: synth-in 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
+  .deck-synth-unit {
+    align-self: start;
+    width: min(34rem, calc(100vw - var(--deck-w) - 6rem));
+  }
+}
+@keyframes synth-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
 }
 .deck-synth {
   position: absolute;
@@ -1182,15 +1206,6 @@ img {
   box-shadow: 0 0 calc(0.35 * var(--u) * var(--on)) color-mix(in oklab, var(--c) calc(var(--on) * 80%), transparent);
   pointer-events: none;
 }
-[data-mod-led^='out'] {
-  --c: #d4ff3a;
-}
-[data-mod-led='out0'] {
-  --c: #ff5a4a;
-}
-[data-mod-led='out1'] {
-  --c: #ffc14a;
-}
 /* Knobs: the one sprite, turned; a white line marks where it points. */
 .mod-knob {
   --turn: 0deg;
@@ -1291,9 +1306,8 @@ img {
   color: #f2efe8;
 }
 @media (prefers-reduced-motion: reduce) {
-  .deck-device,
-  .deck-drawer {
-    transition: none;
+  .deck.is-synth .deck-synth-unit {
+    animation: none;
   }
 }
 

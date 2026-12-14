@@ -288,77 +288,90 @@ skeys = []
 for i, r in enumerate(L['synthkeys']):
     k = use(rrect(f'skey{i}', r[2], r[3], 0.6, 0.18, rect_c(r)[0], DY + rect_c(r)[1] + 0.0, 0.12), KEY); skeys.append(k)
 
-# ── the modular rack: a case under the deck, Eurorack-style. Rails top and bottom, black
-#    panels screwed across them (the page prints their legends and puts live knobs, lamps and
-#    patch cables on top), and the rest of the rails left empty for modules to come. ──
+# ── the modular rack: a two-row case under the deck, Eurorack-style. Rails top and bottom of
+#    each row, black panels screwed across them; the page prints their legends and puts live
+#    knobs, lamps and patch cables on top. Top row: the mixer and the four voices that feed it.
+#    Bottom row: the effects in signal order, then out. ──
 RY = 0  # rendered where the deck is (each shot hides everything else), so it gets the same light
 PANEL = mat('panel', (0.012, 0.012, 0.013), 0.4, metal=0.15, bevel=0.012, bump=0.03, bump_scale=1800)
 RAIL = mat('rail', (0.62, 0.62, 0.64), 0.22, metal=1.0, bevel=0.01, aniso=0.7)
 NUT = mat('nut', (0.66, 0.66, 0.68), 0.3, metal=1.0, bevel=0.01)
 HOLE = mat('hole', (0.002, 0.002, 0.002), 0.8, bevel=0.0)
-CW, CH = 16, 4.6
-WELL = [-7.6, -2.0, 15.2, 4.0]
+ROWS = [2.1, -2.1]  # each row's centre
+CW, CH = 16, 8.8
+WELL = [-7.6, -4.2, 15.2, 8.4]
 case = use(rrect('mcase', CW, CH, 1.4, 0.7, 0, RY), ALU)
 cut(case, rrect('c_mwell', WELL[2], WELL[3], 0.9, 0.25, 0, RY, 0.05))
 use(rrect('mwell_floor', WELL[2] - 0.02, WELL[3] - 0.02, 0.1, 0.24, 0, RY, -0.8), ALU_FLOOR)
 mparts = [case, sc.objects['mwell_floor']]
-for sy in (-1.79, 1.79):
-    rail = use(rrect(f'mrail{sy}', WELL[2] - 0.04, 0.36, 0.12, 0.02, 0, RY + sy, -0.3), RAIL)
-    mparts.append(rail)
-    hp = 0.508
-    for k in range(int((WELL[2] - 0.6) / hp) + 1):
-        x = WELL[0] + 0.3 + k * hp
-        h = use(cyl(f'mhole{sy}_{k}', 0.055, 0.02, x, RY + sy, -0.29, 16), HOLE)
-        mparts.append(h)
-# Modules, left to right: what goes in, the three effects in signal order, what comes out.
+for ry in ROWS:
+    for sy in (ry - 1.79, ry + 1.79):
+        rail = use(rrect(f'mrail{sy}', WELL[2] - 0.04, 0.36, 0.12, 0.02, 0, RY + sy, -0.3), RAIL)
+        mparts.append(rail)
+        hp = 0.508
+        for k in range(int((WELL[2] - 0.6) / hp) + 1):
+            x = WELL[0] + 0.3 + k * hp
+            h = use(cyl(f'mhole{sy}_{k}', 0.055, 0.02, x, RY + sy, -0.29, 16), HOLE)
+            mparts.append(h)
 PH = 3.92
 GAP = 0.06
-MODS = [
-    {'id': 'in', 'w': 1.5},
-    {'id': 'tape', 'w': 3.0},
-    {'id': 'tremolo', 'w': 3.0},
-    {'id': 'space', 'w': 3.0},
-    {'id': 'out', 'w': 1.5},
+JY = -1.3  # jacks, from a row's centre
+VOICES = ['piano', 'vibes', 'cello', 'choir']
+EFFECTS = {'tape': ['wow', 'drive'], 'tremolo': ['rate', 'depth'], 'space': ['size', 'echo']}
+ROW_MODS = [
+    [('mix', 3.6)] + [(v, 2.8) for v in VOICES],
+    [('tape', 4.2), ('tremolo', 4.2), ('space', 4.2), ('out', 2.2)],
 ]
-x = WELL[0] + 0.08
 modl = []
-for m in MODS:
-    w = m['w']
-    cxm = x + w / 2
-    pnl = use(rrect(f'mpanel_{m["id"]}', w, PH, 0.16, 0.05, cxm, RY, -0.12), PANEL)
-    mparts.append(pnl)
-    # Two screws top and bottom (one each on the narrow ones), on the rails.
-    sx = [cxm] if w < 2 else [x + 0.32, x + w - 0.32]
-    for i, sxx in enumerate(sx):
-        for sy in (-1.74, 1.74):
-            hd = use(cyl(f'mscrew_{m["id"]}{i}{sy}', 0.1, 0.05, sxx, RY + sy, -0.09, 32), NUT)
-            sl = use(rrect(f'mslot_{m["id"]}{i}{sy}', 0.13, 0.025, 0.03, 0, sxx, RY + sy, -0.075), HOLE)
-            mparts += [hd, sl]
-    info = {'id': m['id'], 'rect': [round(x, 3), -PH / 2, w, PH], 'jacks': {}, 'leds': []}
-    def jack(name, jx, jy):
-        nut = use(cyl(f'mnut_{m["id"]}{name}', 0.2, 0.08, jx, RY + jy, -0.07, 6), NUT)
-        nut.rotation_euler.z = 0
-        hole = use(cyl(f'mjack_{m["id"]}{name}', 0.115, 0.03, jx, RY + jy, -0.06, 32), HOLE)
-        mparts.extend([nut, hole])
-        info['jacks'][name] = [round(jx, 3), jy]
-    def led(lx, ly):
-        cut(pnl, cyl(f'c_mled_{m["id"]}{len(info["leds"])}', 0.09, 0.4, lx, RY + ly, 0.0, 32))
-        lens = use(cyl(f'mled_{m["id"]}{len(info["leds"])}', 0.09, 0.05, lx, RY + ly, -0.2, 32), DIFF)
-        mparts.append(lens)
-        info['leds'].append([round(lx, 3), ly])
-    if m['id'] == 'in':
-        led(cxm, 0.45)
-        jack('out', cxm, -1.05)
-    elif m['id'] == 'out':
-        for k in range(4): led(cxm, 0.72 - k * 0.34)
-        jack('in', cxm, -1.05)
-    else:
-        info['knob'] = [round(cxm, 3), 0.5, 0.62]
-        led(x + w - 0.42, 1.32)
-        jack('in', cxm - 0.75, -1.12)
-        jack('out', cxm + 0.75, -1.12)
-    modl.append(info)
-    x += w + GAP
+for ry, row in zip(ROWS, ROW_MODS):
+    x = WELL[0] + 0.08
+    for mid, w in row:
+        cxm = x + w / 2
+        pnl = use(rrect(f'mpanel_{mid}', w, PH, 0.16, 0.05, cxm, RY + ry, -0.12), PANEL)
+        mparts.append(pnl)
+        # Two screws top and bottom (one each on the narrow ones), on the rails.
+        sx = [cxm] if w < 2.5 else [x + 0.32, x + w - 0.32]
+        for i, sxx in enumerate(sx):
+            for sy in (ry - 1.74, ry + 1.74):
+                hd = use(cyl(f'mscrew_{mid}{i}{sy}', 0.1, 0.05, sxx, RY + sy, -0.09, 32), NUT)
+                sl = use(rrect(f'mslot_{mid}{i}{sy}', 0.13, 0.025, 0.03, 0, sxx, RY + sy, -0.075), HOLE)
+                mparts += [hd, sl]
+        info = {'id': mid, 'rect': [round(x, 3), round(ry - PH / 2, 3), w, PH], 'jacks': {}, 'leds': [], 'knobs': {}}
+        def jack(name, jx, jy):
+            nut = use(cyl(f'mnut_{mid}{name}', 0.2, 0.08, jx, RY + jy, -0.07, 6), NUT)
+            hole = use(cyl(f'mjack_{mid}{name}', 0.115, 0.03, jx, RY + jy, -0.06, 32), HOLE)
+            mparts.extend([nut, hole])
+            info['jacks'][name] = [round(jx, 3), round(jy, 3)]
+        def led(lx, ly):
+            n = len(info['leds'])
+            cut(pnl, cyl(f'c_mled_{mid}{n}', 0.09, 0.4, lx, RY + ly, 0.0, 32))
+            lens = use(cyl(f'mled_{mid}{n}', 0.09, 0.05, lx, RY + ly, -0.2, 32), DIFF)
+            mparts.append(lens)
+            info['leds'].append([round(lx, 3), round(ly, 3)])
+        def knob(name, kx):
+            info['knobs'][name] = [round(kx, 3), round(ry + 0.55, 3), 0.62]
+        if mid == 'mix':
+            # Out on the left, over the bottom row's first module; the four ins to its right, the
+            # farthest voice nearest, so the cables nest. A lamp over each in.
+            jack('out', x + 0.5, ry + JY)
+            for k, v in enumerate(reversed(VOICES)):
+                jx = x + 1.25 + k * 0.7
+                jack(v, jx, ry + JY)
+                led(jx, ry - 0.72)
+        elif mid == 'out':
+            for k in range(4): led(cxm, ry + 0.72 - k * 0.34)
+            jack('in', cxm, ry + JY)
+        elif mid in VOICES:
+            led(x + w - 0.42, ry + 1.32)
+            knob(mid, cxm)
+            jack('out', cxm, ry + JY)
+        else:
+            led(x + w - 0.42, ry + 1.32)
+            for k, name in enumerate(EFFECTS[mid]): knob(name, cxm + (k * 2 - 1) * 0.9)
+            jack('in', x + 0.5, ry + JY)
+            jack('out', x + w - 0.5, ry + JY)
+        modl.append(info)
+        x += w + GAP
 L['modular'] = {'case': [-CW / 2, -CH / 2, CW, CH], 'well': WELL, 'mods': modl}
 # One knob for every module: a small skirted knob, spun top, rendered on its own and turned by the page.
 MK = 0.62

@@ -49,7 +49,7 @@ export interface Soundtrack {
   restore(): void
   /** Whether the score's loops have been cleared. */
   readonly cleared: boolean
-  /** The listener's tone controls, each 0..1; 0.5 is the mix as tuned. */
+  /** The rack's knobs, each 0..1; 0.5 is the mix as tuned. A voice's control is its level. */
   readonly controls: Record<Control, number>
   setControl(name: Control, value: number): void
   /** Voices now playing recordings rather than the synth. */
@@ -62,7 +62,7 @@ export interface Soundtrack {
 }
 
 export type VoiceName = 'piano' | 'vibes' | 'cello' | 'choir'
-export type Control = 'space' | 'tape' | 'tremolo'
+export type Control = 'wow' | 'drive' | 'rate' | 'depth' | 'size' | 'echo' | VoiceName
 export interface LoopView {
   voice: VoiceName
   note: string
@@ -150,6 +150,19 @@ const SPARKLE = [69, 71, 73, 74, 76, 78, 80, 81, 83, 85, 86, 88] // A4 .. E6
 // Per-voice level trims, so the sum of everything at once stays well under clipping.
 const VOICE_TRIM: Record<VoiceName, number> = { piano: 1, vibes: 0.85, cello: 0.7, choir: 0.6 }
 const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
+// Every knob on the rack starts as tuned.
+const CONTROLS: Record<Control, number> = {
+  wow: 0.5,
+  drive: 0.5,
+  rate: 0.5,
+  depth: 0.5,
+  size: 0.5,
+  echo: 0.5,
+  piano: 0.5,
+  vibes: 0.5,
+  cello: 0.5,
+  choir: 0.5,
+}
 
 // Loud enough to hear on laptop speakers; the compressor ahead of it keeps the busiest stage clean.
 const MASTER_GAIN = 1.4
@@ -295,8 +308,10 @@ const cello: Voice = (ctx, out, f, t, vel) => {
 // Vibes: a vibraphone. Its bars ring at the note and, much fainter and shorter, two octaves up
 // (the 1:4 tuning real bars are cut to), struck with a soft mallet (a breath of filtered
 // noise), and the motor's slow tremolo on the lot. Long ring, no swell. Peak <= 0.1.
-// The motor's setting, 0 (off) .. 1 (fast and deep); 0.5 as tuned. Read as each note is struck.
-let motorSetting = 0.5
+// The motor's rate and depth, each 0..1 (0.5 as tuned). Read as each note is struck.
+const motor = { rate: 0.5, depth: 0.5 }
+/** The motor's speed in Hz (the rack's Tremolo lamp beats at it too). */
+export const motorHz = (): number => dial(motor.rate, 1.2, 4, 8)
 const vibes: Voice = (ctx, out, f, t, vel) => {
   const ring = CLASSIC ? rand(3, 4) : rand(5, 7)
   const end = t + ring + 0.2
@@ -306,16 +321,15 @@ const vibes: Voice = (ctx, out, f, t, vel) => {
   g.gain.exponentialRampToValueAtTime(0.0001, t + ring)
   // The motor: amplitude tremolo, a few times a second.
   const trem = ctx.createGain()
-  const m = motorSetting
-  const swing = Math.min(0.45, 0.4 * m)
+  const swing = dial(motor.depth, 0, 0.2, 0.7)
   trem.gain.value = 1 - swing
-  const motor = ctx.createOscillator()
-  motor.frequency.value = (1.5 + 5 * m) * rand(0.9, 1.1)
+  const spin = ctx.createOscillator()
+  spin.frequency.value = motorHz() * rand(0.9, 1.1)
   const depth = ctx.createGain()
   depth.gain.value = swing
-  motor.connect(depth).connect(trem.gain)
+  spin.connect(depth).connect(trem.gain)
   g.connect(trem).connect(out)
-  const nodes: AudioNode[] = [g, trem, motor, depth]
+  const nodes: AudioNode[] = [g, trem, spin, depth]
   const bar = (ratio: number, level: number, decay: number) => {
     const o = ctx.createOscillator()
     o.frequency.value = f * ratio
@@ -347,8 +361,8 @@ const vibes: Voice = (ctx, out, f, t, vel) => {
   hit.connect(bp).connect(hg).connect(g)
   hit.start(t)
   nodes.push(hit, bp, hg)
-  motor.start(t)
-  motor.stop(end)
+  spin.start(t)
+  spin.stop(end)
   finish(root, nodes)
 }
 
@@ -507,7 +521,7 @@ export function createSoundtrack(): Soundtrack {
     clearAll: () => {},
     restore: () => {},
     cleared: false,
-    controls: { space: 0.5, tape: 0.5, tremolo: 0.5 },
+    controls: { ...CONTROLS },
     setControl: () => {},
     destroy: () => {},
   }
@@ -523,6 +537,9 @@ export function createSoundtrack(): Soundtrack {
   let analyser: AnalyserNode
   let fx: GainNode
   const voiceGain = {} as Record<VoiceName, GainNode>
+  // Each voice's channel (its level knob), and the way in for its notes that skip the stage fades.
+  const chan = {} as Record<VoiceName, GainNode>
+  const direct = {} as Record<VoiceName, GainNode>
   let samples: Float32Array<ArrayBuffer>
 
   let playing = false
@@ -553,7 +570,7 @@ export function createSoundtrack(): Soundtrack {
   let takes = 0
   let userVolume = 0.8
   // The tone controls, and the parts of the graph they move (filled in by build()).
-  const controls: Record<Control, number> = { space: 0.5, tape: 0.5, tremolo: 0.5 }
+  const controls: Record<Control, number> = { ...CONTROLS }
   const dials: {
     wet?: GainNode
     dry?: GainNode
@@ -571,20 +588,23 @@ export function createSoundtrack(): Soundtrack {
       p.cancelScheduledValues(now)
       p.setTargetAtTime(v, now, 0.15)
     }
-    // Space: from a dry room to a wash. 0.5 is the hall as tuned.
-    const sp = controls.space
+    // Space. Size: from a dry room to a wash (0.5 is the hall as tuned). Echo: how much goes
+    // to the tape echo.
+    const sp = controls.size
     to(dials.wet?.gain, dial(sp, 0.08, CLASSIC ? 0.85 : 0.6, 1.05))
     to(dials.dry?.gain, dial(sp, 0.5, CLASSIC ? 0.2 : 0.22, 0.1))
-    to(dials.send?.gain, dial(sp, 0.03, 0.22, 0.34))
-    // Tape: from clean to a worn cassette (more wow and flutter, more drive, more hiss).
-    const tp = controls.tape
-    const w = dial(tp, 0, 1, 2.6)
+    to(dials.send?.gain, dial(controls.echo, 0, 0.22, 0.5))
+    // Tape. Wow: the wobble and flutter. Drive: the saturator, and the hiss with it.
+    const w = dial(controls.wow, 0, 1, 2.6)
     for (const [param, base] of dials.wobble) to(param, base * w)
-    const drive = dial(tp, 0.55, 0.9, 2.2)
+    const drive = dial(controls.drive, 0.55, 0.9, 2.2)
     to(dials.drive?.gain, drive)
     to(dials.makeup?.gain, Math.sqrt(0.9 / drive))
-    to(dials.hiss?.gain, dial(tp, 0, 0.006, 0.018))
-    motorSetting = controls.tremolo
+    to(dials.hiss?.gain, dial(controls.drive, 0, 0.006, 0.018))
+    motor.rate = controls.rate
+    motor.depth = controls.depth
+    // Each voice's level: off, as tuned, nearly twice as loud.
+    for (const v of VOICES) to(chan[v]?.gain, dial(controls[v], 0, 1, 1.8))
   }
   const listeners = new Set<(voice: VoiceName) => void>()
   // What each voice plays through: the synth at first, its recordings once they've arrived.
@@ -791,10 +811,14 @@ export function createSoundtrack(): Soundtrack {
     fx = c.createGain()
     fx.connect(bus)
     for (const v of VOICES) {
+      chan[v] = c.createGain()
+      chan[v].connect(bus)
       const g = c.createGain()
       g.gain.value = 0
-      g.connect(bus)
+      g.connect(chan[v])
       voiceGain[v] = g
+      direct[v] = c.createGain()
+      direct[v].connect(chan[v])
     }
     applyVoiceLevels(true)
     applyControls()
@@ -820,7 +844,8 @@ export function createSoundtrack(): Soundtrack {
   const panners = new Map<string, AudioNode>()
   function place(i: number, out: AudioNode): AudioNode {
     if (CLASSIC || !ctx) return out
-    const key = `${i}:${out === fx ? 'fx' : loops[i].voice}`
+    const v = loops[i].voice
+    const key = `${i}:${out === fx ? 'fx' : out === direct[v] ? `direct:${v}` : v}`
     let p = panners.get(key)
     if (!p) {
       const sp = ctx.createStereoPanner()
@@ -844,7 +869,7 @@ export function createSoundtrack(): Soundtrack {
           next[i] += l.period
           // Skip notes already in the past (a long stall) and silenced loops.
           if (t < now - 0.05 || !active(l)) continue
-          const out = l.user || l.touched ? fx : voiceGain[l.voice]
+          const out = l.user || l.touched ? direct[l.voice] : voiceGain[l.voice]
           // Played, not sequenced: a little early or late and a little louder or softer each
           // time (the loop's own clock doesn't move, so it never drifts off its period).
           const late = CLASSIC ? 0 : rand(-0.06, 0.09)
@@ -951,7 +976,7 @@ export function createSoundtrack(): Soundtrack {
       const vel: Record<VoiceName, number> = { piano: 0.95, vibes: 0.8, cello: 1, choir: 0.9 }
       const each = voices.length > 1 ? 0.8 : 1
       for (const v of voices) {
-        instruments[v](ctx, fx, midiFreq(note + shift[v]), t, vel[v] * each)
+        instruments[v](ctx, direct[v], midiFreq(note + shift[v]), t, vel[v] * each)
         listeners.forEach((fn) => fn(v))
       }
     },
