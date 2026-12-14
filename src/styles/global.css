@@ -397,7 +397,7 @@ img {
   --v-piano: hsl(222 85% 72%);
   --v-vibes: hsl(160 60% 58%);
   --v-cello: hsl(280 70% 74%);
-  --v-choir: #d4ff3a;
+  --v-bass: #d4ff3a;
   max-width: calc(100vw - 1.5rem);
   max-height: calc(100dvh - 1rem);
   margin: auto;

@@ -359,7 +359,7 @@ GAP = 0.04
 import random
 random.seed(7)
 JY = -1.3  # jacks, from a row's centre
-VOICES = ['piano', 'vibes', 'cello', 'choir']
+VOICES = ['piano', 'vibes', 'cello', 'bass']
 EFFECTS = {'beat': ['beat', 'dust'], 'tape': ['wow', 'drive'], 'tremolo': ['rate', 'depth'], 'space': ['size', 'echo']}
 ROW_MODS = [
     [('beat', 3.4), ('tape', 3.4), ('tremolo', 3.4), ('space', 3.4), ('out', 0)],

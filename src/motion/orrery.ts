@@ -7,7 +7,7 @@ import type { LoopView, Soundtrack, VoiceName } from './sound'
  * around it and a playhead sweeps them, sounding each as it passes. Rings resting at this point
  * of the page are faint. Hover a ring to name it; click it to move it to the next instrument.
  */
-const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
+const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'bass']
 const TAU = Math.PI * 2
 const TOP = -Math.PI / 2
 

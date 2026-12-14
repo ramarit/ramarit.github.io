@@ -23,7 +23,7 @@ const reelsIn = L.reels.map(([x, y]) => [x - win[0], win[1] + win[3] - y])
 const meter = L.meter
 // Printed after the engraved ra mark (L.mark: left x, centre y, height; ~1.52 wide per height).
 const brand: R = [L.mark[0] + L.mark[2] * 1.52 + 0.3, bay[1] + bay[3] + 0.25, 15.2 - 1.6 - (L.mark[2] * 1.52 + 0.3 - 0.8 + L.mark[0] - L.deck[0]), 1.0]
-const channels = ['Piano', 'Vibes', 'Cello', 'Choir']
+const channels = ['Piano', 'Vibes', 'Cello', 'Bass']
 const keys = [
   { id: 'rec', label: 'Rec' },
   { id: 'play', label: 'Play' },
@@ -49,8 +49,8 @@ const MOD = L.modular
 const MH = MOD.case[3] + 2 * M
 const mat = (r: R) => at(r, MH / 2)
 const mcircle = ([x, y, r]: R) => mat([x - r, y - r, r * 2, r * 2])
-const voices = ['piano', 'vibes', 'cello', 'choir']
-const NAME: Record<string, string> = { beat: 'Beat', mix: 'Mix', tape: 'Tape', tremolo: 'Tremolo', space: 'Space', out: 'Out', piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
+const voices = ['piano', 'vibes', 'cello', 'bass']
+const NAME: Record<string, string> = { beat: 'Beat', mix: 'Mix', tape: 'Tape', tremolo: 'Tremolo', space: 'Space', out: 'Out', piano: 'Piano', vibes: 'Vibes', cello: 'Cello', bass: 'Bass' }
 const KNOB: Record<string, [string, string]> = {
   beat: ['Level', 'Beat level (off at zero)'],
   dust: ['Dust', 'Beat: dust, grit and crackle'],
@@ -346,7 +346,7 @@ const CABLES = [
       <li style="--c: var(--v-piano)">Piano</li>
       <li style="--c: var(--v-vibes)">Vibes</li>
       <li style="--c: var(--v-cello)">Cello</li>
-      <li style="--c: var(--v-choir)">Choir</li>
+      <li style="--c: var(--v-bass)">Bass</li>
     </ul>
     <p class="deck-note">
       Every note repeats on its own cycle, so the music drifts and never quite repeats. Click a ring to change

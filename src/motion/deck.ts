@@ -44,7 +44,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const cablePaths = cableSvg ? [...cableSvg.querySelectorAll<SVGPathElement>(':scope > g > path')] : []
   const plugs = cableSvg ? [...cableSvg.querySelectorAll<SVGGElement>('.keys-plug')] : []
   const keysPulse = dialog.querySelector<SVGPathElement>('[data-keys-pulse]')
-  const NAMES: Record<VoiceName, string> = { piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
+  const NAMES: Record<VoiceName, string> = { piano: 'Piano', vibes: 'Vibes', cello: 'Cello', bass: 'Bass' }
   // A re-patch: the plug travels from the old jack to the new one.
   let move: { from: [number, number]; t0: number } | null = null
   const showPatch = () => {
@@ -176,9 +176,9 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     piano: ['Quieter', 'Louder'],
     vibes: ['Quieter', 'Louder'],
     cello: ['Quieter', 'Louder'],
-    choir: ['Quieter', 'Louder'],
+    bass: ['Quieter', 'Louder'],
   }
-  const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
+  const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'bass']
   const modLed = (id: string) => dialog.querySelector<HTMLElement>(`[data-mod-led="${id}"]`)
   const ledVoice = new Map(VOICES.map((v) => [v, [modLed(v), modLed(`mix-${v}`)]]))
   const ledTape = modLed('tape0')
@@ -239,8 +239,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // through the effects to Out. At most a few a second, so a busy passage doesn't strobe.
   const voiceCables = new Map(VOICES.map((v) => [v, dialog.querySelector<SVGPathElement>(`[data-cable-voice="${v}"]`)]))
   const chain = [...dialog.querySelectorAll<SVGPathElement>('[data-cable-chain]')]
-  const lastPulse: Record<VoiceName | 'chain', number> = { piano: 0, vibes: 0, cello: 0, choir: 0, chain: 0 }
-  const vflash: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: 0, choir: 0 }
+  const lastPulse: Record<VoiceName | 'chain', number> = { piano: 0, vibes: 0, cello: 0, bass: 0, chain: 0 }
+  const vflash: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: 0, bass: 0 }
   const pulse = (c: SVGPathElement | null, delay: number) =>
     c?.animate(
       [

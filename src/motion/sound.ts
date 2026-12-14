@@ -2,7 +2,7 @@
 // "systems music" trick: a handful of notes, each looping at its own incommensurable period, so
 // they drift in and out of phase and the piece never quite repeats. Here the loops are grouped
 // into four voices that arrive stage by stage with the Process section: piano alone (Sketch),
-// then vibes, then cello, then choir, and every loop at once for the stack.
+// then vibes, then cello, then bass, and every loop at once for the stack.
 //
 // Pitch material is D Lydian / add9 (D E F# G# A B C#), spread over octaves and left sparse.
 // Everything runs through a generated reverb, mostly wet.
@@ -63,7 +63,7 @@ export interface Soundtrack {
   destroy(): void
 }
 
-export type VoiceName = 'piano' | 'vibes' | 'cello' | 'choir'
+export type VoiceName = 'piano' | 'vibes' | 'cello' | 'bass'
 export type Control = 'bed' | 'wow' | 'drive' | 'rate' | 'depth' | 'size' | 'echo' | 'beat' | 'dust' | VoiceName
 export interface LoopView {
   voice: VoiceName
@@ -126,49 +126,49 @@ const LOOPS: Loop[] = [
   { voice: 'vibes', note: 78, period: 43.7, offset: 8.0, stage: 1, vel: 0.5 }, // F#5
 
   // 2 Code: + cello.
-  { voice: 'cello', note: 38, period: 36.1, offset: 5.5, stage: 2, vel: 0.9 }, // D2
-  { voice: 'cello', note: 45, period: 44.9, offset: 22.0, stage: 2, vel: 0.8 }, // A2
+  { voice: 'cello', note: 50, period: 36.1, offset: 5.5, stage: 2, vel: 0.9 }, // D3
+  { voice: 'cello', note: 57, period: 44.9, offset: 22.0, stage: 2, vel: 0.8 }, // A3
   { voice: 'cello', note: 54, period: 52.3, offset: 13.0, stage: 2, vel: 0.7 }, // F#3
 
-  // 3 Ship: + choir.
-  { voice: 'choir', note: 62, period: 51.7, offset: 15.0, stage: 3, vel: 0.8 }, // D4
-  { voice: 'choir', note: 57, period: 58.3, offset: 30.0, stage: 3, vel: 0.8 }, // A3
-  { voice: 'choir', note: 66, period: 61.1, offset: 26.0, stage: 3, vel: 0.6 }, // F#4
+  // 3 Ship: + bass, under the cello.
+  { voice: 'bass', note: 38, period: 51.7, offset: 15.0, stage: 3, vel: 0.9 }, // D2
+  { voice: 'bass', note: 33, period: 58.3, offset: 30.0, stage: 3, vel: 0.85 }, // A1
+  { voice: 'bass', note: 42, period: 61.1, offset: 26.0, stage: 3, vel: 0.7 }, // F#2
 
   // 4 The stack: everything above, plus a few more to fill it out.
   { voice: 'piano', note: 68, period: 26.3, offset: 14.0, stage: 4, vel: 0.6 }, // G#4
   { voice: 'vibes', note: 73, period: 33.7, offset: 6.0, stage: 4, vel: 0.6 }, // C#5
-  { voice: 'cello', note: 47, period: 40.3, offset: 18.0, stage: 4, vel: 0.7 }, // B2
-  { voice: 'choir', note: 64, period: 55.3, offset: 40.0, stage: 4, vel: 0.6 }, // E4
+  { voice: 'cello', note: 59, period: 40.3, offset: 18.0, stage: 4, vel: 0.7 }, // B3
+  { voice: 'bass', note: 40, period: 55.3, offset: 40.0, stage: 4, vel: 0.75 }, // E2
 ]
 
 // Notes pluck() and nudge() pick from: the palette in the upper octaves, low to high.
-// Each voice's register for played notes: cello an octave down, the rest as written.
-const SHIFT: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: -12, choir: 0 }
+// Each voice's register for played notes: cello an octave down, bass two, the rest as written.
+const SHIFT: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: -12, bass: -24 }
 // The synth keys: D Lydian from D4 (D E F# G# A B C#).
 const KEYS = [62, 64, 66, 68, 69, 71, 73]
 const SPARKLE = [69, 71, 73, 74, 76, 78, 80, 81, 83, 85, 86, 88] // A4 .. E6
 
 // Per-voice level trims, so the sum of everything at once stays well under clipping.
-const VOICE_TRIM: Record<VoiceName, number> = { piano: 1, vibes: 0.85, cello: 0.7, choir: 0.6 }
-const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
+const VOICE_TRIM: Record<VoiceName, number> = { piano: 1, vibes: 0.85, cello: 0.7, bass: 0.8 }
+const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'bass']
 // Where each voice stands, so they don't all sit in one place in the mix. Front: more of the
 // direct sound, less hall, and a longer gap before the hall answers (pre). Back: mostly hall,
 // darker (air, a high shelf in dB). Each gets its own part of the spectrum (hp, and a dip where
 // its neighbour lives), its own side (pan) and width (how far its loops spread from there), and
 // its own share of the tape echo. dry/wet/echo scale the shared sends (1 = as before).
 //   piano: in front, a touch left; leaves the low mids to the cello.
-//   cello: the floor, near the middle, narrow; leaves the piano's middle.
+//   cello: the tenor line, near the middle; leaves the piano's middle and the bass its floor.
 //   vibes: mid-stage, right; above the cello and piano bodies, the echo's main voice.
-//   choir: at the back, wide, mostly hall; out of the low mids altogether.
+//   bass: the floor, dead centre and close, barely any hall or echo (a wet bass is mud).
 const STAGE: Record<
   VoiceName,
   { pan: number; width: number; dry: number; wet: number; pre: number; echo: number; hp: number; dip: [number, number]; air: number }
 > = {
   piano: { pan: -0.12, width: 0.6, dry: 2, wet: 0.55, pre: 0.035, echo: 1, hp: 90, dip: [260, -3], air: 0 },
-  cello: { pan: 0.04, width: 0.25, dry: 1.4, wet: 0.75, pre: 0.025, echo: 0.4, hp: 45, dip: [900, -2.5], air: -3 },
+  cello: { pan: 0.04, width: 0.35, dry: 1.4, wet: 0.75, pre: 0.025, echo: 0.4, hp: 110, dip: [900, -2.5], air: -3 },
   vibes: { pan: 0.3, width: 0.55, dry: 1, wet: 0.95, pre: 0.015, echo: 1.4, hp: 240, dip: [520, -2], air: -1 },
-  choir: { pan: -0.04, width: 1, dry: 0.3, wet: 1.3, pre: 0, echo: 0.3, hp: 200, dip: [380, -3.5], air: -5 },
+  bass: { pan: 0, width: 0.08, dry: 1.6, wet: 0.2, pre: 0.03, echo: 0.08, hp: 30, dip: [420, -2.5], air: -6 },
 }
 // Every knob on the rack starts as tuned.
 const CONTROLS: Record<Control, number> = {
@@ -185,7 +185,7 @@ const CONTROLS: Record<Control, number> = {
   piano: 0.5,
   vibes: 0.5,
   cello: 0.5,
-  choir: 0.5,
+  bass: 0.5,
 }
 
 // Loud enough to hear on laptop speakers; the compressor ahead of it keeps the busiest stage clean.
@@ -390,106 +390,47 @@ const vibes: Voice = (ctx, out, f, t, vel) => {
   finish(root, nodes)
 }
 
-// Choir: a small section, not one oscillator. Five singers, each a little off pitch, with their
-// own vibrato that eases in after the onset, and a breath of noise; all of it through one set of
-// vowel formants that open from "oo" to "ah" as the note swells and close again as it fades.
-// Softened above the formants so it hums rather than buzzes. Peak <= 0.1.
-const VOWEL_OO = [350, 650, 2600]
-const VOWEL_AH = [780, 1150, 2800]
-const FORMANT_GAIN = [1, 0.55, 0.18]
-const FORMANT_Q = [6, 9, 12]
-let breath: AudioBuffer | null = null
-const choir: Voice = (ctx, out, f, t, vel) => {
-  const attack = CLASSIC ? 2 : 3.2
-  const hold = CLASSIC ? rand(2, 3.5) : rand(5, 8)
-  const rel = CLASSIC ? 3 : 5.5
-  const end = t + attack + hold + rel + 0.1
+// Bass: a warm, round lo-fi bass. A sine for the weight, a quieter triangle an octave up for
+// the note you actually hear on small speakers, through a lowpass that's bright on the pluck and
+// closes as it rings, and a touch of grit. Plucked, held a while, let go. Peak <= 0.055 (low
+// notes carry far more energy than the others' peaks suggest).
+const bass: Voice = (ctx, out, f, t, vel) => {
+  const hold = CLASSIC ? rand(1.5, 2.2) : rand(2.5, 3.5)
+  const rel = CLASSIC ? 0.8 : 1.4
+  const end = t + hold + rel + 0.1
   const g = ctx.createGain()
-  swell(g, t, 0.1 * vel, attack, hold, rel)
-  const soft = ctx.createBiquadFilter()
-  soft.type = 'lowpass'
-  soft.frequency.value = 3200
-  soft.Q.value = 0.5
-  soft.connect(g).connect(out)
-  const nodes: AudioNode[] = [g, soft]
-
-  // The vowel: one formant bank everyone sings through.
-  const bank = ctx.createGain()
-  nodes.push(bank)
-  const open = rand(0.7, 1)
-  FORMANT_GAIN.forEach((gain, k) => {
-    const bp = ctx.createBiquadFilter()
-    bp.type = 'bandpass'
-    bp.Q.value = FORMANT_Q[k]
-    const oo = VOWEL_OO[k]
-    const ah = oo + (VOWEL_AH[k] - oo) * open
-    bp.frequency.setValueAtTime(oo, t)
-    bp.frequency.setTargetAtTime(ah, t + attack * 0.2, attack * 0.4)
-    bp.frequency.setTargetAtTime(oo, t + attack + hold, rel * 0.5)
-    const fg = ctx.createGain()
-    fg.gain.value = gain * 1.6
-    bank.connect(bp).connect(fg).connect(soft)
-    nodes.push(bp, fg)
-  })
-
-  // The singers.
-  const SINGERS = 5
-  const first: OscillatorNode[] = []
-  for (let n = 0; n < SINGERS; n++) {
-    const o = ctx.createOscillator()
-    o.type = 'sawtooth'
-    o.frequency.value = f
-    o.detune.value = rand(-11, 11)
-    // Vibrato, each at their own rate, arriving once the note is up.
-    const vib = ctx.createOscillator()
-    vib.frequency.value = rand(4.6, 5.8)
-    const depth = ctx.createGain()
-    depth.gain.setValueAtTime(0, t)
-    depth.gain.linearRampToValueAtTime(rand(6, 14), t + attack * 0.8)
-    vib.connect(depth).connect(o.detune)
-    const sg = ctx.createGain()
-    sg.gain.value = 0.5
-    o.connect(sg).connect(bank)
-    const at = t + rand(0, 0.25)
-    o.start(at)
-    vib.start(at)
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.linearRampToValueAtTime(0.055 * vel, t + 0.012)
+  g.gain.setTargetAtTime(0.032 * vel, t + 0.03, 0.35) // the pluck settles
+  g.gain.setTargetAtTime(0.0001, t + hold, rel / 4)
+  const lp = ctx.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.Q.value = 1.4
+  lp.frequency.setValueAtTime(Math.min(2400, f * 14), t)
+  lp.frequency.setTargetAtTime(Math.max(180, f * 3), t + 0.01, 0.25)
+  const grit = ctx.createWaveShaper()
+  grit.curve = tapeCurve(1.4)
+  const low = ctx.createOscillator()
+  low.frequency.value = f
+  const up = ctx.createOscillator()
+  up.type = 'triangle'
+  up.frequency.value = f * 2
+  up.detune.value = rand(-4, 4)
+  const ug = ctx.createGain()
+  ug.gain.value = 0.35
+  low.connect(lp)
+  up.connect(ug).connect(lp)
+  lp.connect(grit).connect(g).connect(out)
+  for (const o of [low, up]) {
+    o.start(t)
     o.stop(end)
-    vib.stop(end)
-    nodes.push(o, vib, depth, sg)
-    first.push(o)
   }
-  // A little body under the section: the fundamental, pure.
-  const body = ctx.createOscillator()
-  body.frequency.value = f
-  const bg = ctx.createGain()
-  bg.gain.value = 0.08
-  body.connect(bg).connect(g)
-  body.start(t)
-  body.stop(end)
-  nodes.push(body, bg)
-
-  // Breath: noise through the same vowel, quiet.
-  if (!breath || breath.sampleRate !== ctx.sampleRate) {
-    breath = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-    const d = breath.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-  }
-  const air = ctx.createBufferSource()
-  air.buffer = breath
-  air.loop = true
-  const ag = ctx.createGain()
-  ag.gain.value = 0.05
-  air.connect(ag).connect(bank)
-  air.start(t)
-  air.stop(end)
-  nodes.push(air, ag)
-
-  finish(first[0], nodes)
+  finish(low, [low, up, ug, lp, grit, g])
 }
 
-const SYNTH: Record<VoiceName, Voice> = { piano, vibes, cello, choir }
+const SYNTH: Record<VoiceName, Voice> = { piano, vibes, cello, bass }
 
-// Recorded notes, swapped in for the synth voice once they've loaded (vibes and choir stay
+// Recorded notes, swapped in for the synth voice once they've loaded (vibes and bass stay
 // synthesised). Piano: Salamander Grand Piano by Alexander Holm, CC BY 3.0. Cello section:
 // VSCO 2 Community Edition by Versilian Studios, CC0. Trimmed, mono, AAC (public/sound/).
 const SAMPLES: Partial<Record<VoiceName, Record<string, number>>> = {
@@ -545,7 +486,7 @@ export function createSoundtrack(): Soundtrack {
     play: () => {},
     level: () => 0,
     volume: 0,
-    mix: () => ({ piano: 0, vibes: 0, cello: 0, choir: 0 }),
+    mix: () => ({ piano: 0, vibes: 0, cello: 0, bass: 0 }),
     elapsed: () => 0,
     onNote: () => () => {},
     onHit: () => () => {},
@@ -590,7 +531,7 @@ export function createSoundtrack(): Soundtrack {
   // The three ambient loops start as three different instruments, picked fresh each visit, each
   // on a note that voice already plays in the score (so it sits in that voice's register).
   {
-    const pool: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
+    const pool: VoiceName[] = ['piano', 'vibes', 'cello', 'bass']
     for (let k = pool.length - 1; k > 0; k--) {
       const j = Math.floor(Math.random() * (k + 1))
       ;[pool[k], pool[j]] = [pool[j], pool[k]]
@@ -1027,11 +968,13 @@ export function createSoundtrack(): Soundtrack {
           // Played, not sequenced: a little early or late and a little louder or softer each
           // time (the loop's own clock doesn't move, so it never drifts off its period).
           const late = CLASSIC ? 0 : rand(-0.06, 0.09)
+          // With the beat in, onto its grid instead (and only a little behind it).
+          const at = beatZero ? onGrid(t, now) + rand(0, 0.02) : Math.max(t + late, now)
           const vel = CLASSIC ? l.vel : l.vel * rand(0.82, 1.08)
-          instruments[l.voice](ctx!, place(i, out), midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), Math.max(t + late, now), vel)
+          instruments[l.voice](ctx!, place(i, out), midiFreq(l.note + (l.user ? SHIFT[l.voice] : 0)), at, vel)
           if (listeners.size) {
             const voice = l.voice
-            window.setTimeout(() => listeners.forEach((fn) => fn(voice)), Math.max(0, (t - now) * 1000))
+            window.setTimeout(() => listeners.forEach((fn) => fn(voice)), Math.max(0, (at - now) * 1000))
           }
         }
       })
@@ -1043,6 +986,14 @@ export function createSoundtrack(): Soundtrack {
   // The beat's clock: the next sixteenth's time and which one it is (counted over four bars).
   let beatAt = 0
   let beatStep = 0
+  // When the beat's first sixteenth fell (0 while it's out): the loops' notes snap to its eighths.
+  let beatZero = 0
+  const onGrid = (t: number, now: number): number => {
+    const e = 2 * STEP
+    let g = beatZero + Math.round((t - beatZero) / e) * e
+    while (g < now) g += e
+    return g
+  }
   let openHat: AudioBufferSourceNode | null = null
   function hit(d: Drum, t: number, vel: number): AudioBufferSourceNode | null {
     const buf = drums[d]
@@ -1059,12 +1010,12 @@ export function createSoundtrack(): Soundtrack {
   }
   function drumTick(now: number): void {
     if (controls.beat < 0.01 || !drums.kick || CLASSIC) {
-      beatAt = 0
+      beatAt = beatZero = 0
       return
     }
     // Brought in: start on a fresh bar, just ahead.
     if (!beatAt || beatAt < now - 0.2) {
-      beatAt = now + 0.1
+      beatAt = beatZero = now + 0.1
       beatStep = 0
     }
     while (beatAt < now + LOOK_BEAT) {
@@ -1196,7 +1147,7 @@ export function createSoundtrack(): Soundtrack {
       const t = ctx.currentTime + 0.005
       // Every chosen voice at once, each in its own register: cello an octave down.
       const shift = SHIFT
-      const vel: Record<VoiceName, number> = { piano: 0.95, vibes: 0.8, cello: 1, choir: 0.9 }
+      const vel: Record<VoiceName, number> = { piano: 0.95, vibes: 0.8, cello: 1, bass: 1 }
       const each = voices.length > 1 ? 0.8 : 1
       for (const v of voices) {
         instruments[v](ctx, direct[v], midiFreq(note + shift[v]), t, vel[v] * each)
@@ -1231,7 +1182,7 @@ export function createSoundtrack(): Soundtrack {
       }
     },
     mix() {
-      const out = { piano: 0, vibes: 0, cello: 0, choir: 0 } as Record<VoiceName, number>
+      const out = { piano: 0, vibes: 0, cello: 0, bass: 0 } as Record<VoiceName, number>
       if (ctx) for (const v of VOICES) out[v] = Math.min(1, voiceGain[v].gain.value / VOICE_TRIM[v])
       return out
     },
