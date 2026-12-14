@@ -335,47 +335,101 @@ const vibes: Voice = (ctx, out, f, t, vel) => {
   finish(root, nodes)
 }
 
-// Choir: saws through parallel formant bandpasses, slow in and out. "ah" then "oo", alternating
-// so the vowel drifts too. Peak <= 0.1.
-let vowelFlip = false
+// Choir: a small section, not one oscillator. Five singers, each a little off pitch, with their
+// own vibrato that eases in after the onset, and a breath of noise; all of it through one set of
+// vowel formants that open from "oo" to "ah" as the note swells and close again as it fades.
+// Softened above the formants so it hums rather than buzzes. Peak <= 0.1.
+const VOWEL_OO = [350, 650, 2600]
+const VOWEL_AH = [780, 1150, 2800]
+const FORMANT_GAIN = [1, 0.55, 0.18]
+const FORMANT_Q = [6, 9, 12]
+let breath: AudioBuffer | null = null
 const choir: Voice = (ctx, out, f, t, vel) => {
-  vowelFlip = !vowelFlip
-  const formants = vowelFlip
-    ? [[800, 1, 7], [1150, 0.5, 8], [2900, 0.2, 10]] // ah
-    : [[350, 1, 7], [600, 0.45, 8], [2700, 0.12, 10]] // oo
   const attack = CLASSIC ? 2 : 3.2
   const hold = CLASSIC ? rand(2, 3.5) : rand(5, 8)
   const rel = CLASSIC ? 3 : 5.5
+  const end = t + attack + hold + rel + 0.1
   const g = ctx.createGain()
   swell(g, t, 0.1 * vel, attack, hold, rel)
-  g.connect(out)
-  const end = t + attack + hold + rel + 0.1
-  const nodes: AudioNode[] = [g]
-  const oscs: OscillatorNode[] = []
-  for (const cents of [-7, 7]) {
+  const soft = ctx.createBiquadFilter()
+  soft.type = 'lowpass'
+  soft.frequency.value = 3200
+  soft.Q.value = 0.5
+  soft.connect(g).connect(out)
+  const nodes: AudioNode[] = [g, soft]
+
+  // The vowel: one formant bank everyone sings through.
+  const bank = ctx.createGain()
+  nodes.push(bank)
+  const open = rand(0.7, 1)
+  FORMANT_GAIN.forEach((gain, k) => {
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.Q.value = FORMANT_Q[k]
+    const oo = VOWEL_OO[k]
+    const ah = oo + (VOWEL_AH[k] - oo) * open
+    bp.frequency.setValueAtTime(oo, t)
+    bp.frequency.setTargetAtTime(ah, t + attack * 0.2, attack * 0.4)
+    bp.frequency.setTargetAtTime(oo, t + attack + hold, rel * 0.5)
+    const fg = ctx.createGain()
+    fg.gain.value = gain * 1.6
+    bank.connect(bp).connect(fg).connect(soft)
+    nodes.push(bp, fg)
+  })
+
+  // The singers.
+  const SINGERS = 5
+  const first: OscillatorNode[] = []
+  for (let n = 0; n < SINGERS; n++) {
     const o = ctx.createOscillator()
     o.type = 'sawtooth'
     o.frequency.value = f
-    o.detune.value = cents
-    oscs.push(o)
-    nodes.push(o)
-  }
-  for (const [freq, gain, q] of formants) {
-    const bp = ctx.createBiquadFilter()
-    bp.type = 'bandpass'
-    bp.frequency.value = freq
-    bp.Q.value = q
-    const fg = ctx.createGain()
-    fg.gain.value = gain * 1.6
-    for (const o of oscs) o.connect(bp)
-    bp.connect(fg).connect(g)
-    nodes.push(bp, fg)
-  }
-  for (const o of oscs) {
-    o.start(t)
+    o.detune.value = rand(-11, 11)
+    // Vibrato, each at their own rate, arriving once the note is up.
+    const vib = ctx.createOscillator()
+    vib.frequency.value = rand(4.6, 5.8)
+    const depth = ctx.createGain()
+    depth.gain.setValueAtTime(0, t)
+    depth.gain.linearRampToValueAtTime(rand(6, 14), t + attack * 0.8)
+    vib.connect(depth).connect(o.detune)
+    const sg = ctx.createGain()
+    sg.gain.value = 0.5
+    o.connect(sg).connect(bank)
+    const at = t + rand(0, 0.25)
+    o.start(at)
+    vib.start(at)
     o.stop(end)
+    vib.stop(end)
+    nodes.push(o, vib, depth, sg)
+    first.push(o)
   }
-  finish(oscs[0], nodes)
+  // A little body under the section: the fundamental, pure.
+  const body = ctx.createOscillator()
+  body.frequency.value = f
+  const bg = ctx.createGain()
+  bg.gain.value = 0.08
+  body.connect(bg).connect(g)
+  body.start(t)
+  body.stop(end)
+  nodes.push(body, bg)
+
+  // Breath: noise through the same vowel, quiet.
+  if (!breath || breath.sampleRate !== ctx.sampleRate) {
+    breath = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const d = breath.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  }
+  const air = ctx.createBufferSource()
+  air.buffer = breath
+  air.loop = true
+  const ag = ctx.createGain()
+  ag.gain.value = 0.05
+  air.connect(ag).connect(bank)
+  air.start(t)
+  air.stop(end)
+  nodes.push(air, ag)
+
+  finish(first[0], nodes)
 }
 
 const SYNTH: Record<VoiceName, Voice> = { piano, vibes, cello, choir }
