@@ -50,8 +50,10 @@ const MH = MOD.case[3] + 2 * M
 const mat = (r: R) => at(r, MH / 2)
 const mcircle = ([x, y, r]: R) => mat([x - r, y - r, r * 2, r * 2])
 const voices = ['piano', 'vibes', 'cello', 'choir']
-const NAME: Record<string, string> = { mix: 'Mix', tape: 'Tape', tremolo: 'Tremolo', space: 'Space', out: 'Out', piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
+const NAME: Record<string, string> = { beat: 'Beat', mix: 'Mix', tape: 'Tape', tremolo: 'Tremolo', space: 'Space', out: 'Out', piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
 const KNOB: Record<string, [string, string]> = {
+  beat: ['Level', 'Beat level (off at zero)'],
+  dust: ['Dust', 'Beat: dust, grit and crackle'],
   bed: ['Bed', 'The drone under it all'],
   wow: ['Wow', 'Tape: wow and flutter'],
   drive: ['Drive', 'Tape: drive and hiss'],
@@ -70,6 +72,7 @@ const lamp = (m: Mod, i: number): [string, string] => {
     const v = [...voices].reverse()[i]
     return [`mix-${v}`, `var(--v-${v})`]
   }
+  if (m.id === 'beat') return ['beat0', '#ffc14a']
   return [`${m.id}${i}`, m.id === 'out' ? ['#ff5a4a', '#ffc14a', '#d4ff3a', '#d4ff3a'][i] : '#d4ff3a']
 }
 // Patch cables, jack to jack: scene → SVG units (y down). Across a row they bow down a little
@@ -91,6 +94,7 @@ const CHAIN = '#ff7a66'
 const CABLES = [
   // Longest first, so the shorter ones lie over them.
   ...[...voices].reverse().map((v) => cable(v, 'out', 'mix', v, `var(--v-${v})`, { 'data-cable-voice': v })),
+  cable('beat', 'out', 'mix', 'beat', '#e9e2cf', { 'data-cable-beat': '' }),
   cable('mix', 'out', 'tape', 'in', CHAIN, { 'data-cable-chain': '0' }),
   cable('tape', 'out', 'tremolo', 'in', CHAIN, { 'data-cable-chain': '1' }),
   cable('tremolo', 'out', 'space', 'in', CHAIN, { 'data-cable-chain': '2' }),
@@ -215,9 +219,9 @@ const CABLES = [
                 return <span class="mod-led" data-mod-led={id} aria-hidden="true" style={`${mcircle([lx, ly, 0.13])};--c:${c}`} />
               })}
               {Object.entries(m.jacks)
-                .filter(([j]) => j === 'in' || j === 'out' || j === 'keys')
+                .filter(([j]) => j === 'in' || j === 'out' || j === 'keys' || j === 'beat')
                 .map(([j, [jx, jy]]) => (
-                  <span class="mod-jack-label mono" aria-hidden="true" style={mat([jx - 0.5, jy + 0.28, 1, 0.3])}>{j}</span>
+                  <span class="mod-jack-label mono" aria-hidden="true" style={mat([jx - 0.5, m.id === 'mix' ? jy - 0.58 : jy + 0.28, 1, 0.3])}>{j}</span>
                 ))}
               {m.jacks.keys && (
                 <button type="button" class="mod-jack-hit" data-keys-jack={m.id} aria-pressed={m.id === 'piano' ? 'true' : 'false'} aria-label={`Patch the synth's keys into ${NAME[m.id]}`} style={mcircle([m.jacks.keys[0], m.jacks.keys[1], 0.32])} />
@@ -296,12 +300,14 @@ const CABLES = [
     }
   </section>
 
-  <!-- Credit for the recorded instruments (required by Salamander's CC BY licence). -->
+  <!-- Credit for the recorded instruments (required by the piano's and the drums' CC BY licences). -->
   <p class="deck-credits">
     <span>Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
     Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
     <span>Cello: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
     Versilian Studios (CC0)</span>
+    <span>Drums: <a href="https://oramics.github.io/sampled/DRUMS/pearl-master-studio/" target="_blank" rel="noopener">Pearl Master Studio Pack 1</a>,
+    enoe (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
   </p>
 
   <!-- The synth's Keys cable: from its jack up into the voice it plays. Drawn across the whole

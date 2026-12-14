@@ -360,9 +360,9 @@ import random
 random.seed(7)
 JY = -1.3  # jacks, from a row's centre
 VOICES = ['piano', 'vibes', 'cello', 'choir']
-EFFECTS = {'tape': ['wow', 'drive'], 'tremolo': ['rate', 'depth'], 'space': ['size', 'echo']}
+EFFECTS = {'beat': ['beat', 'dust'], 'tape': ['wow', 'drive'], 'tremolo': ['rate', 'depth'], 'space': ['size', 'echo']}
 ROW_MODS = [
-    [('tape', 4.2), ('tremolo', 4.2), ('space', 4.2), ('out', 0)],
+    [('beat', 3.4), ('tape', 3.4), ('tremolo', 3.4), ('space', 3.4), ('out', 0)],
     [('mix', 3.6)] + [(v, 2.8) for v in VOICES],
 ]
 # Each row's last module takes what's left, so both rows fill the well edge to edge.
@@ -407,10 +407,12 @@ for ry, row in zip(ROWS, ROW_MODS):
         def add_knob(name, kx):
             info['knobs'][name] = [round(kx, 3), round(ry + 0.55, 3), 0.62]
         if mid == 'mix':
-            # Out on the left, over the bottom row's first module; the four ins to its right, the
+            # The Beat's in top-left (from straight above), Out top-right (up to Tape); the four
+            # voice ins along the bottom, the
             # farthest voice nearest, so the cables nest. A lamp over each in.
             add_knob('bed', cxm)  # the drone under it all
-            jack('out', x + 0.5, ry + 1.0)  # up to Tape, above it
+            jack('beat', x + 0.5, ry + 1.0)  # down from the Beat, straight above
+            jack('out', x + w - 0.5, ry + 1.0)  # up to Tape, above and to the right
             for k, v in enumerate(reversed(VOICES)):
                 jx = x + 1.25 + k * 0.7
                 jack(v, jx, ry + JY)
@@ -426,8 +428,9 @@ for ry, row in zip(ROWS, ROW_MODS):
         else:
             led(x + w - 0.42, ry + 1.32)
             for k, name in enumerate(EFFECTS[mid]): add_knob(name, cxm + (k * 2 - 1) * 0.9)
-            jack('in', x + 0.5, ry + JY)
-            jack('out', x + w - 0.5, ry + JY)
+            if mid == 'beat': jack('out', x + 0.5, ry + JY)  # makes its own: out, down to the Mix
+            else: jack('in', x + 0.5, ry + JY)
+            if mid != 'beat': jack('out', x + w - 0.5, ry + JY)
         modl.append(info)
         x += w + GAP
 L['modular'] = {'case': [-CW / 2, -CH / 2, CW, CH], 'well': WELL, 'mods': modl}

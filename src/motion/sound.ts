@@ -58,11 +58,13 @@ export interface Soundtrack {
   elapsed(): number
   /** Called as each looped note sounds, with its voice. Returns an unsubscribe. */
   onNote(fn: (voice: VoiceName) => void): () => void
+  /** Called as each kick and snare of the beat sounds. Returns an unsubscribe. */
+  onHit(fn: (part: 'kick' | 'snare') => void): () => void
   destroy(): void
 }
 
 export type VoiceName = 'piano' | 'vibes' | 'cello' | 'choir'
-export type Control = 'bed' | 'wow' | 'drive' | 'rate' | 'depth' | 'size' | 'echo' | VoiceName
+export type Control = 'bed' | 'wow' | 'drive' | 'rate' | 'depth' | 'size' | 'echo' | 'beat' | 'dust' | VoiceName
 export interface LoopView {
   voice: VoiceName
   note: string
@@ -177,6 +179,9 @@ const CONTROLS: Record<Control, number> = {
   depth: 0.5,
   size: 0.5,
   echo: 0.5,
+  // The beat starts off: the piece opens as it always has, and the listener brings the drums in.
+  beat: 0,
+  dust: 0.5,
   piano: 0.5,
   vibes: 0.5,
   cello: 0.5,
@@ -495,6 +500,20 @@ const SAMPLES: Partial<Record<VoiceName, Record<string, number>>> = {
 const SAMPLE_PEAK: Partial<Record<VoiceName, number>> = { piano: 0.1, cello: 0.075 }
 const SAMPLE_ATTACK: Partial<Record<VoiceName, number>> = { piano: 0.004, cello: 0.35 }
 
+// The beat: a recorded kit (Pearl Master Studio Pack 1 by enoe, CC BY 3.0, via oramics/sampled),
+// played by the engine rather than as a loop, at a lazy, swung lo-fi tempo of its own. The loops
+// keep their own free time over it. Pitched down a touch and dulled in the mix (the Dust knob).
+const DRUM_FILES = ['kick', 'snare1', 'snare2', 'snare3', 'hat', 'openhat'] as const
+type Drum = (typeof DRUM_FILES)[number]
+const BPM = 72
+const STEP = 60 / BPM / 4 // a sixteenth
+const SWING = 0.62 // where the off-sixteenth falls between its neighbours (0.5: straight)
+const DRUM_RATE = 0.94
+const DRUM_LEVEL: Record<Drum, number> = { kick: 0.16, snare1: 0.1, snare2: 0.1, snare3: 0.1, hat: 0.045, openhat: 0.04 }
+// Four bars of kicks, sixteenths 0..15 (snares on 2 and 4 every bar); the last bar opens the hat.
+const KICKS = [[0, 10], [0, 7, 10], [0, 10], [0, 3, 10, 11]]
+const LOOK_BEAT = 0.3 // seconds of beat scheduled ahead (short, so it stops promptly)
+
 function sampler(name: VoiceName, notes: { midi: number; buffer: AudioBuffer }[]): Voice {
   return (ctx, out, f, t, vel) => {
     const midi = 69 + 12 * Math.log2(f / 440)
@@ -529,6 +548,7 @@ export function createSoundtrack(): Soundtrack {
     mix: () => ({ piano: 0, vibes: 0, cello: 0, choir: 0 }),
     elapsed: () => 0,
     onNote: () => () => {},
+    onHit: () => () => {},
     loops: () => [],
     sampled: () => [],
     beginTake: () => {},
@@ -559,6 +579,9 @@ export function createSoundtrack(): Soundtrack {
   // Each voice's channel (its level knob), and the way in for its notes that skip the stage fades.
   const chan = {} as Record<VoiceName, GainNode>
   const direct = {} as Record<VoiceName, GainNode>
+  // The drums' way in, and each voice's duck (dipped under the kick).
+  let drumBus: GainNode | null = null
+  const ducks: GainNode[] = []
   let samples: Float32Array<ArrayBuffer>
 
   let playing = false
@@ -599,6 +622,10 @@ export function createSoundtrack(): Soundtrack {
     makeup?: GainNode
     hiss?: GainNode
     bed?: GainNode
+    beat?: GainNode
+    drumTone?: BiquadFilterNode
+    drumDrive?: GainNode
+    crackle?: GainNode
   } = { wobble: [] }
   function applyControls(): void {
     if (!ctx) return
@@ -623,6 +650,11 @@ export function createSoundtrack(): Soundtrack {
     to(dials.hiss?.gain, dial(controls.drive, 0, 0.006, 0.018))
     // The bed: the drone under it all, from silent to a clear pad.
     to(dials.bed?.gain, dial(controls.bed, 0, 0.007, 0.03))
+    // The beat: its level (0 is off), and Dust: how dull, driven and crackly the kit is.
+    to(dials.beat?.gain, dial(controls.beat, 0, 1, 1.8))
+    to(dials.drumTone?.frequency, dial(controls.dust, 9000, 3600, 1500))
+    to(dials.drumDrive?.gain, dial(controls.dust, 1, 1.8, 3.4))
+    to(dials.crackle?.gain, controls.beat > 0.01 ? dial(controls.dust, 0, 0.012, 0.035) : 0)
     motor.rate = controls.rate
     motor.depth = controls.depth
     // Each voice's level: off, as tuned, nearly twice as loud.
@@ -632,6 +664,8 @@ export function createSoundtrack(): Soundtrack {
   // What each voice plays through: the synth at first, its recordings once they've arrived.
   const instruments: Record<VoiceName, Voice> = { ...SYNTH }
   const real = new Set<VoiceName>()
+  const drums: Partial<Record<Drum, AudioBuffer>> = {}
+  const hitListeners = new Set<(part: 'kick' | 'snare') => void>()
   let loading = false
   const loadSamples = (c: AudioContext) => {
     if (loading) return
@@ -651,6 +685,13 @@ export function createSoundtrack(): Soundtrack {
         // No recordings (offline, unsupported codec): it just stays synthesised.
         .catch(() => {})
     }
+    Promise.all(
+      DRUM_FILES.map(async (d) => {
+        const res = await fetch(`/sound/drums-${d}.m4a`)
+        if (!res.ok) throw new Error(String(res.status))
+        drums[d] = await c.decodeAudioData(await res.arrayBuffer())
+      }),
+    ).catch(() => {}) // no kit: the Beat knob just stays quiet
   }
   let destroyed = false
   let stage = -1
@@ -855,10 +896,14 @@ export function createSoundtrack(): Soundtrack {
           .connect(filter('peaking', st.dip[0], st.dip[1], 0.9))
           .connect(filter('highshelf', 3200, st.air))
           .connect(pan)
+        // Ducked a little under each kick when the beat's in: the lo-fi pump.
+        const duck = c.createGain()
+        pan.connect(duck)
+        ducks.push(duck)
         const send = (k: number, to: AudioNode) => {
           const g = c.createGain()
           g.gain.value = k
-          pan.connect(g).connect(to)
+          duck.connect(g).connect(to)
           return g
         }
         send(st.dry, dry)
@@ -874,6 +919,59 @@ export function createSoundtrack(): Soundtrack {
       voiceGain[v] = g
       direct[v] = c.createGain()
       direct[v].connect(chan[v])
+    }
+    // The beat: up close and mostly dry, under the piano. Kept out of the low rumble, dulled and
+    // pushed into a soft clip by Dust, a touch of the hall, then through the tape with the rest.
+    {
+      drumBus = c.createGain()
+      const hp = c.createBiquadFilter()
+      hp.type = 'highpass'
+      hp.frequency.value = 38
+      const tone = c.createBiquadFilter()
+      tone.type = 'lowpass'
+      tone.frequency.value = 3600
+      tone.Q.value = 0.6
+      const into = c.createGain()
+      into.gain.value = 1.8
+      const sat = c.createWaveShaper()
+      sat.curve = tapeCurve(2.2)
+      const level = c.createGain()
+      level.gain.value = 0
+      dials.beat = level
+      dials.drumTone = tone
+      dials.drumDrive = into
+      // The clip is loud: brought back down so the kit sits under the instruments.
+      const trim = c.createGain()
+      trim.gain.value = 0.22
+      drumBus.connect(hp).connect(tone).connect(into).connect(sat).connect(trim).connect(level)
+      level.connect(colour)
+      const verb = c.createGain()
+      verb.gain.value = 0.12
+      level.connect(verb).connect(convolver)
+      // Vinyl crackle: sparse pops and ticks, looped, only while the beat is in.
+      const len = c.sampleRate * 5
+      const cb = c.createBuffer(2, len, c.sampleRate)
+      for (let ch = 0; ch < 2; ch++) {
+        const d = cb.getChannelData(ch)
+        let env = 0
+        for (let i = 0; i < len; i++) {
+          if (Math.random() < 0.0004) env = Math.random() ** 3 * (Math.random() < 0.08 ? 1 : 0.35)
+          d[i] = (Math.random() * 2 - 1) * env
+          env *= 0.86
+        }
+      }
+      const crackle = c.createBufferSource()
+      crackle.buffer = cb
+      crackle.loop = true
+      const ctone = c.createBiquadFilter()
+      ctone.type = 'bandpass'
+      ctone.frequency.value = 2600
+      ctone.Q.value = 0.5
+      const cg = c.createGain()
+      cg.gain.value = 0
+      dials.crackle = cg
+      crackle.connect(ctone).connect(cg).connect(master)
+      crackle.start()
     }
     applyVoiceLevels(true)
     applyControls()
@@ -937,8 +1035,77 @@ export function createSoundtrack(): Soundtrack {
           }
         }
       })
+      drumTick(now)
     }
     timer = window.setTimeout(tick, TICK_MS)
+  }
+
+  // The beat's clock: the next sixteenth's time and which one it is (counted over four bars).
+  let beatAt = 0
+  let beatStep = 0
+  let openHat: AudioBufferSourceNode | null = null
+  function hit(d: Drum, t: number, vel: number): AudioBufferSourceNode | null {
+    const buf = drums[d]
+    if (!ctx || !drumBus || !buf) return null
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.playbackRate.value = DRUM_RATE * rand(0.99, 1.01)
+    const g = ctx.createGain()
+    g.gain.value = DRUM_LEVEL[d] * vel
+    src.connect(g).connect(drumBus)
+    src.start(t)
+    src.onended = () => g.disconnect()
+    return src
+  }
+  function drumTick(now: number): void {
+    if (controls.beat < 0.01 || !drums.kick || CLASSIC) {
+      beatAt = 0
+      return
+    }
+    // Brought in: start on a fresh bar, just ahead.
+    if (!beatAt || beatAt < now - 0.2) {
+      beatAt = now + 0.1
+      beatStep = 0
+    }
+    while (beatAt < now + LOOK_BEAT) {
+      const s = beatStep % 16
+      const bar = Math.floor(beatStep / 16) % 4
+      // Swung, and played by hand: never quite on the grid.
+      const t = beatAt + (s % 2 ? (SWING - 0.5) * 2 * STEP : 0)
+      const human = (late: number) => Math.max(now, t + late + rand(-0.006, 0.006))
+      let kick = false
+      if (KICKS[bar].includes(s)) {
+        kick = true
+        hit('kick', human(0), s === 0 ? 1 : rand(0.75, 0.9))
+      }
+      // The snare a hair behind the beat (lazy), round-robin so it never machine-guns; the odd
+      // ghost note before it.
+      if (s === 4 || s === 12) {
+        hit((['snare1', 'snare2'] as const)[Math.floor(Math.random() * 2)], human(0.014), rand(0.9, 1))
+        window.setTimeout(() => hitListeners.forEach((fn) => fn('snare')), Math.max(0, (t - now) * 1000))
+      } else if ((s === 7 || s === 15) && Math.random() < 0.3) hit('snare3', human(0.01), rand(0.2, 0.3))
+      // Hats: eighths, the quarters leaning in; a few ghost sixteenths; the hat opens at the end
+      // of the four bars, and the next closed one chokes it.
+      if (bar === 3 && s === 14) openHat = hit('openhat', human(0.004), 0.9)
+      else if (s % 2 === 0 || Math.random() < 0.22) {
+        if (openHat) {
+          openHat.stop(human(0))
+          openHat = null
+        }
+        hit('hat', human(0.004), s % 2 ? rand(0.3, 0.45) : s % 4 === 0 ? rand(0.8, 0.95) : rand(0.55, 0.7))
+      }
+      if (kick) {
+        // The pump: every voice dips under the kick and breathes back.
+        const depth = 0.3 * Math.min(1, controls.beat * 2)
+        for (const g of ducks) {
+          g.gain.setTargetAtTime(1 - depth, t, 0.006)
+          g.gain.setTargetAtTime(1, t + 0.05, 0.14)
+        }
+        window.setTimeout(() => hitListeners.forEach((fn) => fn('kick')), Math.max(0, (t - now) * 1000))
+      }
+      beatAt += STEP
+      beatStep = (beatStep + 1) % 64
+    }
   }
 
   function ramp(to: number, seconds: number): void {
@@ -1166,8 +1333,13 @@ export function createSoundtrack(): Soundtrack {
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
+    onHit(fn) {
+      hitListeners.add(fn)
+      return () => hitListeners.delete(fn)
+    },
     destroy() {
       listeners.clear()
+      hitListeners.clear()
       destroyed = true
       playing = false
       window.clearTimeout(timer)

@@ -164,6 +164,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // The modular rack. Every knob is one of the engine's controls (0..1, 0.5 as tuned): drag up
   // and down, the wheel, or arrow keys; a double-click puts it back.
   const WORDS: Record<Control, [string, string]> = {
+    beat: ['Quieter', 'Louder'],
+    dust: ['Cleaner', 'Dustier'],
     bed: ['Quieter', 'Louder'],
     wow: ['Steady', 'Wobbly'],
     drive: ['Clean', 'Driven'],
@@ -183,6 +185,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const ledTrem = modLed('tremolo0')
   const ledSpace = modLed('space0')
   const ledOut = [0, 1, 2, 3].map((k) => modLed(`out${k}`))
+  const ledBeat = modLed('beat0')
   dialog.querySelectorAll<HTMLElement>('[data-mod-knob]').forEach((el) => {
     const name = el.dataset.modKnob as Control
     if (!(name in WORDS)) return
@@ -193,7 +196,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       el.setAttribute('aria-valuenow', String(Math.round(v * 100)))
       el.setAttribute(
         'aria-valuetext',
-        Math.abs(v - 0.5) < 0.01 ? 'As tuned' : v < 0.01 && (name === 'bed' || VOICES.includes(name as VoiceName)) ? 'Off' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`,
+        Math.abs(v - 0.5) < 0.01 ? 'As tuned' : v < 0.01 && (name === 'bed' || name === 'beat' || VOICES.includes(name as VoiceName)) ? 'Off' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`,
       )
     }
     const set = (v: number) => {
@@ -256,6 +259,14 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     lastPulse.chain = now
     chain.forEach((c, i) => pulse(c, 380 + i * 380))
   })
+  // The beat: its lamp flashes on the kick (the snare a little less), and each kick runs down
+  // its cable into the mixer.
+  const beatCable = dialog.querySelector<SVGPathElement>('[data-cable-beat]')
+  let bflash = 0
+  music.onHit((part) => {
+    bflash = Math.max(bflash, part === 'kick' ? 1 : 0.6)
+    if (part === 'kick' && !still && dialog.open) pulse(beatCable, 0)
+  })
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
   const rackFrame = (dt: number, level: number) => {
     for (const v of VOICES) {
@@ -263,6 +274,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       const on = Math.min(1, vflash[v]).toFixed(3)
       for (const l of ledVoice.get(v) ?? []) l?.style.setProperty('--on', on)
     }
+    bflash *= Math.pow(0.002, dt)
+    ledBeat?.style.setProperty('--on', Math.min(1, bflash).toFixed(3))
     const c = music.controls
     ledTape?.style.setProperty('--on', (0.15 + ((c.wow + c.drive) / 2) * 0.75).toFixed(3))
     ledSpace?.style.setProperty('--on', (0.15 + ((c.size + c.echo) / 2) * 0.75).toFixed(3))
