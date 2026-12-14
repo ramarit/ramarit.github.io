@@ -37,12 +37,33 @@ const dtop = M
 const dat = (r: R) => at(r, dtop, DW / 2)
 const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
 const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
-// The tone sliders, with what each end sounds like.
-const tone = [
-  { key: 'space', name: 'Space', ends: ['Dry', 'Wash'] },
-  { key: 'tape', name: 'Tape', ends: ['Clean', 'Worn'] },
-  { key: 'tremolo', name: 'Tremolo', ends: ['Still', 'Fast'] },
-]
+// The modular rack under the deck (L.modular, its own frame: the case plus the margin round it).
+// Signal runs left to right: In (from the deck), Tape, Tremolo, Space, Out.
+const MOD = L.modular
+const MH = MOD.case[3] + 2 * M
+const mat = (r: R) => at(r, MH / 2)
+const mcircle = ([x, y, r]: R) => mat([x - r, y - r, r * 2, r * 2])
+const MODS: Record<string, { name: string; knob?: string; help?: string }> = {
+  in: { name: 'In' },
+  tape: { name: 'Tape', knob: 'Wear', help: 'Tape wear: wow, flutter and hiss' },
+  tremolo: { name: 'Tremolo', knob: 'Rate', help: 'Tremolo rate, on the vibes' },
+  space: { name: 'Space', knob: 'Size', help: 'Space: the hall and its echoes' },
+  out: { name: 'Out' },
+}
+// Patch cables, jack to jack: scene → SVG units (y down), each sagging under its own weight.
+const toSvg = ([x, y]: number[]) => [x + FW / 2, MH / 2 - y]
+const jackOf = (id: string, j: string) => toSvg((MOD.mods.find((m) => m.id === id)!.jacks as Record<string, number[]>)[j])
+const CABLES = [
+  ['in', 'tape', '#d4ff3a'],
+  ['tape', 'tremolo', '#ff7a66'],
+  ['tremolo', 'space', '#9fb0ff'],
+  ['space', 'out', '#e8e4da'],
+].map(([a, b, color]) => {
+  const [x1, y1] = jackOf(a, 'out')
+  const [x2, y2] = jackOf(b, 'in')
+  const sag = 0.9 + Math.abs(x2 - x1) * 0.25
+  return { color, a: [x1, y1], b: [x2, y2], d: `M${x1.toFixed(3)} ${y1.toFixed(3)} C${x1.toFixed(3)} ${(y1 + sag).toFixed(3)} ${x2.toFixed(3)} ${(y2 + sag).toFixed(3)} ${x2.toFixed(3)} ${y2.toFixed(3)}` }
+})
 ---
 
 <dialog class="deck" data-deck aria-labelledby="deck-title">
@@ -187,6 +208,54 @@ const tone = [
       </div>
     </div>
   </div>
+    <!-- The modular rack: the deck's sound runs out of In, through the effects, to Out. Each
+         effect's knob is live; its lamp shows what it's doing; the cables carry a pulse per note. -->
+    <div class="mod" style={`--mh:${MH}`} role="group" aria-label="Effects rack">
+      <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="992" decoding="async" />
+      {
+        MOD.mods.map((m) => {
+          const info = MODS[m.id]
+          const [x, y, w, h] = m.rect
+          return (
+            <>
+              <p class="mod-name mono" aria-hidden="true" style={mat([x, y + h - 0.95, w, 0.5])}>{info.name}</p>
+              {m.leds.map(([lx, ly], i) => (
+                <span class="mod-led" data-mod-led={`${m.id}${i}`} aria-hidden="true" style={mcircle([lx, ly, 0.13])} />
+              ))}
+              {Object.entries(m.jacks).map(([j, [jx, jy]]) => (
+                <span class="mod-jack-label mono" aria-hidden="true" style={mat([jx - 0.5, jy + 0.3, 1, 0.3])}>{j}</span>
+              ))}
+              {m.knob && (
+                <>
+                  <div class="mod-knob" data-mod-knob={m.id} role="slider" tabindex="0" aria-label={info.help} aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" style={mcircle([m.knob[0], m.knob[1], m.knob[2] + 0.12])}>
+                    <img data-src="/deck/mknob.webp" alt="" />
+                    <span class="mod-knob-mark" aria-hidden="true" />
+                  </div>
+                  <span class="mod-knob-label mono" aria-hidden="true" style={mat([m.knob[0] - 0.8, m.knob[1] - m.knob[2] - 0.5, 1.6, 0.3])}>{info.knob}</span>
+                </>
+              )}
+            </>
+          )
+        })
+      }
+      <svg class="mod-cables" viewBox={`0 0 ${FW} ${MH}`} aria-hidden="true">
+        {
+          CABLES.map((c, i) => (
+            <g style={`--c:${c.color}`}>
+              <path class="mod-cable-shade" d={c.d} />
+              <path class="mod-cable" d={c.d} />
+              <path class="mod-cable-pulse" data-cable={i} d={c.d} pathLength="100" />
+              {[c.a, c.b].map(([px, py]) => (
+                <>
+                  <circle class="mod-plug" cx={px} cy={py} r="0.2" />
+                  <circle class="mod-plug-ring" cx={px} cy={py} r="0.12" />
+                </>
+              ))}
+            </g>
+          ))
+        }
+      </svg>
+    </div>
     <!-- Credit for the recorded instruments (required by Salamander's CC BY licence). -->
     <p class="deck-credits">
       <span>Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
@@ -215,18 +284,6 @@ const tone = [
       <li style="--c: var(--v-cello)">Cello</li>
       <li style="--c: var(--v-choir)">Choir</li>
     </ul>
-    <!-- Tone: three sliders over the whole mix; the middle is the sound as tuned. -->
-    <div class="deck-mix" role="group" aria-label="Tone">
-      {
-        tone.map((c) => (
-          <label class="deck-slider">
-            <span class="deck-slider-name mono">{c.name}</span>
-            <input type="range" min="0" max="100" step="1" value="50" data-control={c.key} data-ends={c.ends.join('|')} />
-            <span class="deck-slider-ends mono" aria-hidden="true"><span>{c.ends[0]}</span><span>{c.ends[1]}</span></span>
-          </label>
-        ))
-      }
-    </div>
     <p class="deck-note">
       Every note repeats on its own cycle, so the music drifts and never quite repeats. Click a ring to change
       its instrument.

@@ -97,28 +97,96 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   showRec()
   dialog.addEventListener('close', endTake)
 
-  // Tone: each slider sets one control; its value is spoken as how far toward which end.
-  dialog.querySelectorAll<HTMLInputElement>('[data-control]').forEach((input) => {
-    const name = input.dataset.control as Control
-    const [lo, hi] = (input.dataset.ends ?? '|').split('|')
+  // The modular rack. Each effect's knob sets its control (0..1, 0.5 as tuned): drag up and
+  // down, the wheel, or arrow keys; a double-click puts it back.
+  const CONTROL: Record<string, Control> = { tape: 'tape', tremolo: 'tremolo', space: 'space' }
+  const WORDS: Record<Control, [string, string]> = { tape: ['Clean', 'Worn'], tremolo: ['Still', 'Fast'], space: ['Dry', 'Vast'] }
+  const modLed = (id: string) => dialog.querySelector<HTMLElement>(`[data-mod-led="${id}"]`)
+  const ledIn = modLed('in0')
+  const ledTape = modLed('tape0')
+  const ledTrem = modLed('tremolo0')
+  const ledSpace = modLed('space0')
+  const ledOut = [0, 1, 2, 3].map((k) => modLed(`out${k}`))
+  dialog.querySelectorAll<HTMLElement>('[data-mod-knob]').forEach((el) => {
+    const name = CONTROL[el.dataset.modKnob ?? '']
+    if (!name) return
+    const [lo, hi] = WORDS[name]
     const show = () => {
-      const v = Number(input.value)
-      input.style.setProperty('--v', `${v}%`)
-      input.setAttribute('aria-valuetext', v === 50 ? 'As tuned' : `${v < 50 ? lo : hi}, ${Math.abs(v - 50) * 2}%`)
+      const v = music.controls[name]
+      el.style.setProperty('--turn', `${(-135 + v * 270).toFixed(1)}deg`)
+      el.setAttribute('aria-valuenow', String(Math.round(v * 100)))
+      el.setAttribute('aria-valuetext', Math.abs(v - 0.5) < 0.01 ? 'As tuned' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`)
     }
-    input.value = String(Math.round(music.controls[name] * 100))
+    const set = (v: number) => {
+      music.setControl(name, v)
+      show()
+    }
     show()
-    input.addEventListener('input', () => {
-      music.setControl(name, Number(input.value) / 100)
-      show()
+    let drag: { y: number; v: number } | null = null
+    el.addEventListener('keydown', () => delete el.dataset.pointer)
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      el.focus()
+      el.dataset.pointer = ''
+      drag = { y: e.clientY, v: music.controls[name] }
+      el.setPointerCapture(e.pointerId)
     })
-    // A double-click puts it back as tuned.
-    input.addEventListener('dblclick', () => {
-      input.value = '50'
-      music.setControl(name, 0.5)
-      show()
+    el.addEventListener('pointermove', (e) => drag && set(drag.v + (drag.y - e.clientY) / 160))
+    el.addEventListener('pointerup', () => (drag = null))
+    el.addEventListener('dblclick', () => set(0.5))
+    let wheel = 0
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault()
+        wheel += e.deltaY
+        if (Math.abs(wheel) < 40) return
+        set(music.controls[name] - Math.sign(wheel) * 0.04)
+        wheel = 0
+      },
+      { passive: false },
+    )
+    el.addEventListener('keydown', (e) => {
+      const by = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.05 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -0.05 : 0
+      if (!by) return
+      e.preventDefault()
+      set(music.controls[name] + by)
     })
   })
+  // Each note runs down the patch: a pulse along every cable in turn, In to Out. At most a few a
+  // second, so a busy passage doesn't turn the cables into strobes.
+  const cables = [...dialog.querySelectorAll<SVGPathElement>('[data-cable]')]
+  let lastPulse = 0
+  let inFlash = 0
+  music.onNote(() => {
+    inFlash = 1
+    const now = performance.now()
+    if (now - lastPulse < 350 || still || !dialog.open) return
+    lastPulse = now
+    cables.forEach((c, i) =>
+      c.animate(
+        [
+          { strokeDashoffset: 9, opacity: 1 },
+          { strokeDashoffset: -100, opacity: 1 },
+        ],
+        { duration: 520, delay: i * 380, easing: 'cubic-bezier(.45,0,.55,1)' },
+      ),
+    )
+  })
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
+  const rackFrame = (dt: number, level: number) => {
+    inFlash *= Math.pow(0.02, dt)
+    ledIn?.style.setProperty('--on', Math.min(1, inFlash).toFixed(3))
+    const c = music.controls
+    ledTape?.style.setProperty('--on', (0.15 + c.tape * 0.75).toFixed(3))
+    ledSpace?.style.setProperty('--on', (0.15 + c.space * 0.75).toFixed(3))
+    // The tremolo lamp beats at the motor's rate.
+    const hz = 1.5 + 5 * c.tremolo
+    const beat = c.tremolo < 0.02 ? 0.15 : 0.15 + 0.75 * (0.5 + 0.5 * Math.sin((performance.now() / 1000) * hz * Math.PI * 2))
+    ledTrem?.style.setProperty('--on', beat.toFixed(3))
+    // Out: a four-lamp level meter, bottom up.
+    ledOut.forEach((l, k) => l?.style.setProperty('--on', clamp01(level * 4 - (3 - k)).toFixed(3)))
+  }
 
   const strike = (i: number) => {
     if (!music.playing) return
@@ -221,6 +289,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       rows.get(voice)?.style.setProperty('--hit', Math.min(1, flash[voice]).toFixed(3))
     }
     orrery?.draw(dt)
+    rackFrame(dt, level)
     raf = requestAnimationFrame(frame)
   }
 

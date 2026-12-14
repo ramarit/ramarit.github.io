@@ -416,7 +416,8 @@ img {
    measured in. */
 .deck-main {
   position: relative;
-  width: min(46rem, calc(100vw - 1.5rem), calc((100dvh - 8rem) * 1.12));
+  /* Tall enough for the deck, its drawer and the rack under them. */
+  width: min(46rem, calc(100vw - 1.5rem), calc((100dvh - 8rem) * 0.9));
   container-type: inline-size;
 }
 /* A soft pool of light on the desk under it, so the deck sits somewhere instead of floating. */
@@ -445,15 +446,10 @@ img {
     align-items: center;
   }
   .deck-main {
-    width: min(46rem, calc(100vw - 27rem), calc((100dvh - 8rem) * 1.12));
+    width: min(46rem, calc(100vw - 27rem), calc((100dvh - 8rem) * 0.9));
   }
   .deck-loops {
     width: min(22rem, calc(100dvh - 12rem));
-  }
-  /* The rings give way to the controls under them on shorter screens. */
-  .deck-loops .deck-orrery {
-    width: min(100%, calc(100dvh - 29rem));
-    min-width: 14rem;
   }
 }
 .deck {
@@ -1131,69 +1127,6 @@ img {
   border-radius: 99px;
   background: #1c1b19;
 }
-/* Tone sliders: a hairline track filled to the thumb, a mark at the middle (as tuned). */
-.deck-mix {
-  display: grid;
-  gap: 0.55rem;
-  width: 100%;
-  max-width: 19rem;
-}
-.deck-slider {
-  display: grid;
-  grid-template-columns: 4.6rem 1fr;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 0.8rem;
-  cursor: pointer;
-}
-.deck-slider-name {
-  grid-row: 1 / 3;
-  font-size: 0.66rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #f2efe8b0;
-}
-.deck-slider-ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.56rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #f2efe866;
-}
-.deck-slider input {
-  --v: 50%;
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  height: 1.4rem;
-  margin: 0;
-  background:
-    linear-gradient(#f2efe855, #f2efe855) 50% 50% / 1px 9px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) 0 50% / var(--v) 2px no-repeat,
-    linear-gradient(#f2efe82e, #f2efe82e) 0 50% / 100% 2px no-repeat;
-  cursor: pointer;
-}
-.deck-slider input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #f2efe8;
-  box-shadow: 0 0 0 3px #0b0b0d, 0 1px 6px #000a;
-}
-.deck-slider input::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 50%;
-  background: #f2efe8;
-  box-shadow: 0 0 0 3px #0b0b0d, 0 1px 6px #000a;
-}
-.deck-slider input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
 .deck-note {
   max-width: 22rem;
   margin: 0;
@@ -1202,6 +1135,141 @@ img {
   color: #f2efe899;
   text-align: center;
 }
+/* ── The modular rack, under the deck: same width, same units. Its frame's top margin tucks
+   under the deck's bottom margin. ── */
+.mod {
+  --u: calc(100cqw / 17.6);
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  height: calc(var(--mh) * var(--u));
+  margin-top: calc(-1.1 * var(--u));
+}
+.mod > * {
+  position: absolute;
+}
+.mod > .deck-img {
+  position: static;
+}
+.mod-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-size: calc(0.26 * var(--u));
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e9e6df;
+  pointer-events: none;
+}
+.mod-jack-label,
+.mod-knob-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(0.19 * var(--u));
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a9a6a0;
+  pointer-events: none;
+}
+/* Lamps: the render's diffusers, lit from behind. */
+.mod-led {
+  --on: 0;
+  --c: #d4ff3a;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--c) calc(var(--on) * 100%), #2a2a2a) 35%, transparent 70%);
+  box-shadow: 0 0 calc(0.35 * var(--u) * var(--on)) color-mix(in oklab, var(--c) calc(var(--on) * 80%), transparent);
+  pointer-events: none;
+}
+[data-mod-led^='out'] {
+  --c: #d4ff3a;
+}
+[data-mod-led='out0'] {
+  --c: #ff5a4a;
+}
+[data-mod-led='out1'] {
+  --c: #ffc14a;
+}
+/* Knobs: the one sprite, turned; a white line marks where it points. */
+.mod-knob {
+  --turn: 0deg;
+  cursor: ns-resize;
+  touch-action: none;
+  border-radius: 50%;
+}
+.mod-knob img {
+  -webkit-user-drag: none;
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--turn));
+  pointer-events: none;
+}
+.mod-knob-mark {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--turn));
+  pointer-events: none;
+}
+.mod-knob-mark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  width: calc(0.05 * var(--u));
+  height: 24%;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: #1b1b1d;
+}
+.mod-knob:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.mod-knob[data-pointer]:focus-visible {
+  outline: none;
+}
+/* Patch cables: a soft shadow under each, the cable, and a pulse that runs along it per note. */
+.mod-cables {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.mod-cables path {
+  fill: none;
+  stroke-linecap: round;
+}
+.mod-cable-shade {
+  stroke: #000;
+  stroke-width: 0.22;
+  opacity: 0.45;
+  transform: translate(0.1px, 0.16px);
+  filter: blur(0.06px);
+}
+.mod-cable {
+  stroke: color-mix(in oklab, var(--c) 78%, #000);
+  stroke-width: 0.15;
+}
+.mod-cable-pulse {
+  stroke: color-mix(in oklab, var(--c) 40%, #fff);
+  stroke-width: 0.09;
+  stroke-dasharray: 9 200;
+  stroke-dashoffset: 9;
+  opacity: 0;
+}
+.mod-plug {
+  fill: color-mix(in oklab, var(--c) 70%, #000);
+  stroke: #000a;
+  stroke-width: 0.03;
+}
+.mod-plug-ring {
+  fill: none;
+  stroke: #d9d7d2;
+  stroke-width: 0.05;
+}
+
 .deck-credits {
   margin: 0.9rem auto 0;
   padding: 0 0.5rem;

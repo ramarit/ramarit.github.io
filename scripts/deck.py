@@ -288,6 +288,91 @@ skeys = []
 for i, r in enumerate(L['synthkeys']):
     k = use(rrect(f'skey{i}', r[2], r[3], 0.6, 0.18, rect_c(r)[0], DY + rect_c(r)[1] + 0.0, 0.12), KEY); skeys.append(k)
 
+# ── the modular rack: a case under the deck, Eurorack-style. Rails top and bottom, black
+#    panels screwed across them (the page prints their legends and puts live knobs, lamps and
+#    patch cables on top), and the rest of the rails left empty for modules to come. ──
+RY = 0  # rendered where the deck is (each shot hides everything else), so it gets the same light
+PANEL = mat('panel', (0.012, 0.012, 0.013), 0.4, metal=0.15, bevel=0.012, bump=0.03, bump_scale=1800)
+RAIL = mat('rail', (0.62, 0.62, 0.64), 0.22, metal=1.0, bevel=0.01, aniso=0.7)
+NUT = mat('nut', (0.66, 0.66, 0.68), 0.3, metal=1.0, bevel=0.01)
+HOLE = mat('hole', (0.002, 0.002, 0.002), 0.8, bevel=0.0)
+CW, CH = 16, 4.6
+WELL = [-7.6, -2.0, 15.2, 4.0]
+case = use(rrect('mcase', CW, CH, 1.4, 0.7, 0, RY), ALU)
+cut(case, rrect('c_mwell', WELL[2], WELL[3], 0.9, 0.25, 0, RY, 0.05))
+use(rrect('mwell_floor', WELL[2] - 0.02, WELL[3] - 0.02, 0.1, 0.24, 0, RY, -0.8), ALU_FLOOR)
+mparts = [case, sc.objects['mwell_floor']]
+for sy in (-1.79, 1.79):
+    rail = use(rrect(f'mrail{sy}', WELL[2] - 0.04, 0.36, 0.12, 0.02, 0, RY + sy, -0.3), RAIL)
+    mparts.append(rail)
+    hp = 0.508
+    for k in range(int((WELL[2] - 0.6) / hp) + 1):
+        x = WELL[0] + 0.3 + k * hp
+        h = use(cyl(f'mhole{sy}_{k}', 0.055, 0.02, x, RY + sy, -0.29, 16), HOLE)
+        mparts.append(h)
+# Modules, left to right: what goes in, the three effects in signal order, what comes out.
+PH = 3.92
+GAP = 0.06
+MODS = [
+    {'id': 'in', 'w': 1.5},
+    {'id': 'tape', 'w': 3.0},
+    {'id': 'tremolo', 'w': 3.0},
+    {'id': 'space', 'w': 3.0},
+    {'id': 'out', 'w': 1.5},
+]
+x = WELL[0] + 0.08
+modl = []
+for m in MODS:
+    w = m['w']
+    cxm = x + w / 2
+    pnl = use(rrect(f'mpanel_{m["id"]}', w, PH, 0.16, 0.05, cxm, RY, -0.12), PANEL)
+    mparts.append(pnl)
+    # Two screws top and bottom (one each on the narrow ones), on the rails.
+    sx = [cxm] if w < 2 else [x + 0.32, x + w - 0.32]
+    for i, sxx in enumerate(sx):
+        for sy in (-1.74, 1.74):
+            hd = use(cyl(f'mscrew_{m["id"]}{i}{sy}', 0.1, 0.05, sxx, RY + sy, -0.09, 32), NUT)
+            sl = use(rrect(f'mslot_{m["id"]}{i}{sy}', 0.13, 0.025, 0.03, 0, sxx, RY + sy, -0.075), HOLE)
+            mparts += [hd, sl]
+    info = {'id': m['id'], 'rect': [round(x, 3), -PH / 2, w, PH], 'jacks': {}, 'leds': []}
+    def jack(name, jx, jy):
+        nut = use(cyl(f'mnut_{m["id"]}{name}', 0.2, 0.08, jx, RY + jy, -0.07, 6), NUT)
+        nut.rotation_euler.z = 0
+        hole = use(cyl(f'mjack_{m["id"]}{name}', 0.115, 0.03, jx, RY + jy, -0.06, 32), HOLE)
+        mparts.extend([nut, hole])
+        info['jacks'][name] = [round(jx, 3), jy]
+    def led(lx, ly):
+        cut(pnl, cyl(f'c_mled_{m["id"]}{len(info["leds"])}', 0.09, 0.4, lx, RY + ly, 0.0, 32))
+        lens = use(cyl(f'mled_{m["id"]}{len(info["leds"])}', 0.09, 0.05, lx, RY + ly, -0.2, 32), DIFF)
+        mparts.append(lens)
+        info['leds'].append([round(lx, 3), ly])
+    if m['id'] == 'in':
+        led(cxm, 0.45)
+        jack('out', cxm, -1.05)
+    elif m['id'] == 'out':
+        for k in range(4): led(cxm, 0.72 - k * 0.34)
+        jack('in', cxm, -1.05)
+    else:
+        info['knob'] = [round(cxm, 3), 0.5, 0.62]
+        led(x + w - 0.42, 1.32)
+        jack('in', cxm - 0.75, -1.12)
+        jack('out', cxm + 0.75, -1.12)
+    modl.append(info)
+    x += w + GAP
+L['modular'] = {'case': [-CW / 2, -CH / 2, CW, CH], 'well': WELL, 'mods': modl}
+# One knob for every module: a small skirted knob, spun top, rendered on its own and turned by the page.
+MK = 0.62
+mknob = use(cyl('mknob', MK * 0.78, 0.5, 0, RY, 0.4), KNOB_SPUN)
+mskirt = use(cyl('mknob_skirt', MK, 0.14, 0, RY, 0.0), KNOB)
+for t in range(24):
+    a = t * math.tau / 24
+    cut(mknob, cyl(f'c_mflute{t}', 0.03, 1.0, math.cos(a) * (MK * 0.78 + 0.01), RY + math.sin(a) * (MK * 0.78 + 0.01), 0.6, 12))
+_dg = bpy.context.evaluated_depsgraph_get()
+_me = bpy.data.meshes.new_from_object(mknob.evaluated_get(_dg))
+mknob.modifiers.clear(); mknob.data = _me
+for f in mknob.data.polygons: f.use_smooth = abs(f.normal.z) < 0.5
+mknob.data.transform(Matrix.Translation((0, -(RY), 0))); mknob.location = (0, RY, 0)
+
 # shadow catcher
 floor = rrect('floor', 120, 120, 0.1, 0, 0, -10, -2.2)
 floor.is_shadow_catcher = True
@@ -328,7 +413,7 @@ def shoot(name, cx, cy, w, h, show, shadow=True):
     sc.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
 
-deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + [knob, drawer, floor]
+deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + [knob, drawer, floor, mknob, mskirt]
               and not o.name.startswith(('c_', 'dkeys'))]
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
@@ -345,7 +430,10 @@ use(keys[0], KEY)
 r = L['synthkeys'][0]
 shoot('synthkey', rect_c(r)[0], DY + rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
 shoot('knob', kx_, ky_, kr * 2 + 0.3, kr * 2 + 0.3, [knob], shadow=False)
+shoot('modular', 0, RY, CW + 2 * M, CH + 2 * M, mparts, shadow=False)
+shoot('mknob', 0, RY, MK * 2 + 0.3, MK * 2 + 0.3, [mknob, mskirt], shadow=False)
 L['margin'] = M
+L['modularRY'] = RY
 L['drawerDY'] = DY
 with open(os.path.join(OUT, 'layout.json'), 'w') as f: json.dump(L, f, indent=1)
 print('done')
