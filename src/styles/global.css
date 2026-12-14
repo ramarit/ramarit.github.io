@@ -1256,23 +1256,20 @@ img {
   position: absolute;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.4em;
-  padding: 0 0.7em;
+  justify-content: center;
+  padding: 0 0.4em;
   border: 1px solid #ffffff14;
   border-radius: calc(0.12 * var(--u));
   background: linear-gradient(#0c0c0d, #151516);
   box-shadow: inset 0 1px 3px #000c;
   color: #ffc14a;
-  font-size: clamp(7px, calc(0.24 * var(--u)), 12px);
-  letter-spacing: 0.14em;
+  font-size: clamp(7px, calc(0.22 * var(--u)), 11px);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
   text-transform: uppercase;
   text-shadow: 0 0 6px #ffc14a66;
   cursor: pointer;
-}
-.mod-style::after {
-  content: '▸';
-  opacity: 0.6;
 }
 .mod-style:hover {
   border-color: #ffc14a55;

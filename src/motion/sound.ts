@@ -918,7 +918,7 @@ export function createSoundtrack(): Soundtrack {
       dials.drumDrive = into
       // The clip is loud: brought back down so the kit sits under the instruments.
       const trim = c.createGain()
-      trim.gain.value = 0.22
+      trim.gain.value = 0.3
       drumBus.connect(hp).connect(tone).connect(into).connect(sat).connect(trim).connect(level)
       level.connect(colour)
       const verb = c.createGain()
