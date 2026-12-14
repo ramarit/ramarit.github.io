@@ -267,6 +267,21 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     bflash = Math.max(bflash, part === 'kick' ? 1 : 0.6)
     if (part === 'kick' && !still && dialog.open) pulse(beatCable, 0)
   })
+  // The beat's style: one toggle that steps through them (each with its own tempo).
+  const styleButton = dialog.querySelector<HTMLButtonElement>('[data-beat-style]')
+  const styleName = dialog.querySelector<HTMLElement>('[data-beat-style-name]')
+  const showStyle = () => {
+    const name = music.beatStyles().find((st) => st.id === music.beatStyle)?.name ?? ''
+    if (styleName) styleName.textContent = name
+    styleButton?.setAttribute('aria-label', `Beat style: ${name}. Press for the next style.`)
+  }
+  styleButton?.addEventListener('click', () => {
+    const all = music.beatStyles()
+    const k = all.findIndex((st) => st.id === music.beatStyle)
+    music.setBeatStyle(all[(k + 1) % all.length].id)
+    showStyle()
+  })
+  showStyle()
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
   const rackFrame = (dt: number, level: number) => {
     for (const v of VOICES) {

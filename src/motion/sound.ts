@@ -58,6 +58,10 @@ export interface Soundtrack {
   elapsed(): number
   /** Called as each looped note sounds, with its voice. Returns an unsubscribe. */
   onNote(fn: (voice: VoiceName) => void): () => void
+  /** The beat's style, and every style in order with its name. */
+  readonly beatStyle: BeatStyle
+  setBeatStyle(style: BeatStyle): void
+  beatStyles(): { id: BeatStyle; name: string }[]
   /** Called as each kick and snare of the beat sounds. Returns an unsubscribe. */
   onHit(fn: (part: 'kick' | 'snare') => void): () => void
   destroy(): void
@@ -442,17 +446,45 @@ const SAMPLE_PEAK: Partial<Record<VoiceName, number>> = { piano: 0.1, cello: 0.0
 const SAMPLE_ATTACK: Partial<Record<VoiceName, number>> = { piano: 0.004, cello: 0.35 }
 
 // The beat: a recorded kit (Pearl Master Studio Pack 1 by enoe, CC BY 3.0, via oramics/sampled),
-// played by the engine rather than as a loop, at a lazy, swung lo-fi tempo of its own. The loops
-// keep their own free time over it. Pitched down a touch and dulled in the mix (the Dust knob).
+// played by the engine rather than as a loop, in one of a few styles, each at its own tempo; the
+// loops snap to whichever is playing. Pitched down a touch and dulled in the mix (the Dust knob).
 const DRUM_FILES = ['kick', 'snare1', 'snare2', 'snare3', 'hat', 'openhat'] as const
 type Drum = (typeof DRUM_FILES)[number]
-const BPM = 72
-const STEP = 60 / BPM / 4 // a sixteenth
-const SWING = 0.62 // where the off-sixteenth falls between its neighbours (0.5: straight)
 const DRUM_RATE = 0.94
 const DRUM_LEVEL: Record<Drum, number> = { kick: 0.16, snare1: 0.1, snare2: 0.1, snare3: 0.1, hat: 0.045, openhat: 0.04 }
-// Four bars of kicks, sixteenths 0..15 (snares on 2 and 4 every bar); the last bar opens the hat.
-const KICKS = [[0, 10], [0, 7, 10], [0, 10], [0, 3, 10, 11]]
+// A style: its tempo and swing (where the off-sixteenth falls between its neighbours; 0.5 is
+// straight), four bars of kicks (sixteenths 0..15), where the snare falls and how late, ghost
+// snares and how often, the hats (eighths or sixteenths, how often a ghost sixteenth slips in,
+// where they open: all bars, or the last), and how hard the voices duck under the kick.
+export type BeatStyle = 'lofi' | 'break' | 'techno' | 'halftime'
+interface Style {
+  name: string
+  bpm: number
+  swing: number
+  kicks: number[][]
+  snares: number[]
+  snareVel: number
+  late: number
+  ghosts: number[]
+  ghostP: number
+  hats: 8 | 16
+  hatGhostP: number
+  open: number[]
+  openAll: boolean
+  duck: number
+  level: number // so the busier styles land as loud as the sparse ones
+}
+const STYLES: Record<BeatStyle, Style> = {
+  // Lazy and swung, the snare dragging behind.
+  lofi: { name: 'Lo-fi', bpm: 72, swing: 0.62, kicks: [[0, 10], [0, 7, 10], [0, 10], [0, 3, 10, 11]], snares: [4, 12], snareVel: 1, late: 0.014, ghosts: [7, 15], ghostP: 0.3, hats: 8, hatGhostP: 0.22, open: [14], openAll: false, duck: 0.3, level: 1 },
+  // A busy, syncopated break: the kick dancing round the snare, ghost notes all over.
+  break: { name: 'Break', bpm: 94, swing: 0.55, kicks: [[0, 2, 10, 11], [0, 2, 10], [0, 2, 10, 11], [0, 6, 10, 15]], snares: [4, 12], snareVel: 1, late: 0.006, ghosts: [7, 9, 14], ghostP: 0.55, hats: 8, hatGhostP: 0.15, open: [14], openAll: false, duck: 0.22, level: 0.8 },
+  // Four on the floor, straight: open hats on the offbeat, sixteenths ticking, a deep pump.
+  techno: { name: 'Techno', bpm: 118, swing: 0.5, kicks: [[0, 4, 8, 12], [0, 4, 8, 12], [0, 4, 8, 12], [0, 4, 8, 12, 14]], snares: [4, 12], snareVel: 0.6, late: 0, ghosts: [], ghostP: 0, hats: 16, hatGhostP: 0, open: [2, 6, 10, 14], openAll: true, duck: 0.45, level: 0.55 },
+  // Half time: one snare a bar, on the three; a slow, heavy sway.
+  halftime: { name: 'Half-time', bpm: 80, swing: 0.56, kicks: [[0, 7], [0, 3, 7], [0, 7, 10], [0, 7, 13]], snares: [8], snareVel: 1, late: 0.02, ghosts: [14], ghostP: 0.3, hats: 8, hatGhostP: 0.1, open: [], openAll: false, duck: 0.25, level: 1 },
+}
+const STYLE_ORDER: BeatStyle[] = ['lofi', 'break', 'techno', 'halftime']
 const LOOK_BEAT = 0.3 // seconds of beat scheduled ahead (short, so it stops promptly)
 
 function sampler(name: VoiceName, notes: { midi: number; buffer: AudioBuffer }[]): Voice {
@@ -490,6 +522,9 @@ export function createSoundtrack(): Soundtrack {
     elapsed: () => 0,
     onNote: () => () => {},
     onHit: () => () => {},
+    beatStyle: 'lofi',
+    setBeatStyle: () => {},
+    beatStyles: () => [],
     loops: () => [],
     sampled: () => [],
     beginTake: () => {},
@@ -986,6 +1021,8 @@ export function createSoundtrack(): Soundtrack {
   // The beat's clock: the next sixteenth's time and which one it is (counted over four bars).
   let beatAt = 0
   let beatStep = 0
+  let style: BeatStyle = 'lofi'
+  let STEP = 60 / STYLES[style].bpm / 4 // a sixteenth, at the style's tempo
   // When the beat's first sixteenth fell (0 while it's out): the loops' notes snap to its eighths.
   let beatZero = 0
   const onGrid = (t: number, now: number): number => {
@@ -1002,7 +1039,7 @@ export function createSoundtrack(): Soundtrack {
     src.buffer = buf
     src.playbackRate.value = DRUM_RATE * rand(0.99, 1.01)
     const g = ctx.createGain()
-    g.gain.value = DRUM_LEVEL[d] * vel
+    g.gain.value = DRUM_LEVEL[d] * vel * STYLES[style].level
     src.connect(g).connect(drumBus)
     src.start(t)
     src.onended = () => g.disconnect()
@@ -1018,39 +1055,40 @@ export function createSoundtrack(): Soundtrack {
       beatAt = beatZero = now + 0.1
       beatStep = 0
     }
+    const st = STYLES[style]
     while (beatAt < now + LOOK_BEAT) {
       const s = beatStep % 16
       const bar = Math.floor(beatStep / 16) % 4
       // Swung, and played by hand: never quite on the grid.
-      const t = beatAt + (s % 2 ? (SWING - 0.5) * 2 * STEP : 0)
+      const t = beatAt + (s % 2 ? (st.swing - 0.5) * 2 * STEP : 0)
       const human = (late: number) => Math.max(now, t + late + rand(-0.006, 0.006))
       let kick = false
-      if (KICKS[bar].includes(s)) {
+      if (st.kicks[bar].includes(s)) {
         kick = true
-        hit('kick', human(0), s === 0 ? 1 : rand(0.75, 0.9))
+        hit('kick', human(0), s % 4 === 0 ? (s === 0 ? 1 : 0.92) : rand(0.75, 0.9))
       }
-      // The snare a hair behind the beat (lazy), round-robin so it never machine-guns; the odd
-      // ghost note before it.
-      if (s === 4 || s === 12) {
-        hit((['snare1', 'snare2'] as const)[Math.floor(Math.random() * 2)], human(0.014), rand(0.9, 1))
+      // The snare (round-robin, so it never machine-guns), and the odd ghost note.
+      if (st.snares.includes(s)) {
+        hit((['snare1', 'snare2'] as const)[Math.floor(Math.random() * 2)], human(st.late), st.snareVel * rand(0.9, 1))
         window.setTimeout(() => hitListeners.forEach((fn) => fn('snare')), Math.max(0, (t - now) * 1000))
-      } else if ((s === 7 || s === 15) && Math.random() < 0.3) hit('snare3', human(0.01), rand(0.2, 0.3))
-      // Hats: eighths, the quarters leaning in; a few ghost sixteenths; the hat opens at the end
-      // of the four bars, and the next closed one chokes it.
-      if (bar === 3 && s === 14) openHat = hit('openhat', human(0.004), 0.9)
-      else if (s % 2 === 0 || Math.random() < 0.22) {
+      } else if (st.ghosts.includes(s) && Math.random() < st.ghostP) hit('snare3', human(st.late * 0.7), rand(0.2, 0.32))
+      // Hats: the quarters leaning in, ghost sixteenths now and then; where the hat opens, the
+      // next closed one chokes it.
+      if (st.open.includes(s) && (st.openAll || bar === 3)) openHat = hit('openhat', human(0.004), st.openAll ? rand(0.55, 0.7) : 0.9)
+      else if (s % 2 === 0 || st.hats === 16 || Math.random() < st.hatGhostP) {
         if (openHat) {
           openHat.stop(human(0))
           openHat = null
         }
-        hit('hat', human(0.004), s % 2 ? rand(0.3, 0.45) : s % 4 === 0 ? rand(0.8, 0.95) : rand(0.55, 0.7))
+        const v = s % 2 ? (st.hats === 16 ? rand(0.25, 0.4) : rand(0.3, 0.45)) : s % 4 === 0 ? rand(0.8, 0.95) : rand(0.55, 0.7)
+        hit('hat', human(0.004), v)
       }
       if (kick) {
         // The pump: every voice dips under the kick and breathes back.
-        const depth = 0.3 * Math.min(1, controls.beat * 2)
+        const depth = st.duck * Math.min(1, controls.beat * 2)
         for (const g of ducks) {
           g.gain.setTargetAtTime(1 - depth, t, 0.006)
-          g.gain.setTargetAtTime(1, t + 0.05, 0.14)
+          g.gain.setTargetAtTime(1, t + 0.05, Math.min(0.14, STEP * 0.6))
         }
         window.setTimeout(() => hitListeners.forEach((fn) => fn('kick')), Math.max(0, (t - now) * 1000))
       }
@@ -1283,6 +1321,19 @@ export function createSoundtrack(): Soundtrack {
     onNote(fn) {
       listeners.add(fn)
       return () => listeners.delete(fn)
+    },
+    get beatStyle() {
+      return style
+    },
+    setBeatStyle(next: BeatStyle) {
+      if (next === style || !STYLES[next]) return
+      style = next
+      STEP = 60 / STYLES[style].bpm / 4
+      // A fresh bar on the new grid, just ahead (the loops follow it).
+      beatAt = 0
+    },
+    beatStyles() {
+      return STYLE_ORDER.map((id) => ({ id, name: STYLES[id].name }))
     },
     onHit(fn) {
       hitListeners.add(fn)
