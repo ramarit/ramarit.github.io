@@ -23,7 +23,7 @@ const reelsIn = L.reels.map(([x, y]) => [x - win[0], win[1] + win[3] - y])
 const meter = L.meter
 // Printed after the engraved ra mark (L.mark: left x, centre y, height; ~1.52 wide per height).
 const brand: R = [L.mark[0] + L.mark[2] * 1.52 + 0.3, bay[1] + bay[3] + 0.25, 15.2 - 1.6 - (L.mark[2] * 1.52 + 0.3 - 0.8 + L.mark[0] - L.deck[0]), 1.0]
-const channels = ['Piano', 'Glass', 'Cello', 'Choir']
+const channels = ['Piano', 'Vibes', 'Cello', 'Choir']
 const keys = [
   { id: 'rec', label: 'Rec' },
   { id: 'play', label: 'Play' },
@@ -185,7 +185,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
     <p class="deck-credits">
       <span>Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
       Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
-      <span>Cello, glockenspiel: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
+      <span>Cello: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
       Versilian Studios (CC0)</span>
     </p>
   </div>
@@ -205,7 +205,7 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
     </div>
     <ul class="deck-legend mono" aria-label="Instruments">
       <li style="--c: var(--v-piano)">Piano</li>
-      <li style="--c: var(--v-glass)">Glass</li>
+      <li style="--c: var(--v-vibes)">Vibes</li>
       <li style="--c: var(--v-cello)">Cello</li>
       <li style="--c: var(--v-choir)">Choir</li>
     </ul>

@@ -44,7 +44,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       if (music.playing) strike(0)
     }),
   )
-  const flash: Record<VoiceName, number> = { piano: 0, glass: 0, cello: 0, choir: 0 }
+  const flash: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: 0, choir: 0 }
 
   const music = ensureSoundtrack()
   const orreryCanvas = dialog.querySelector<HTMLCanvasElement>('[data-orrery]')

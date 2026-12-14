@@ -395,7 +395,7 @@ img {
   /* Each instrument wears its Process stage's colour: the paint's tint at Sketch, Structure
      and Code, and the accent at Ship. */
   --v-piano: hsl(222 85% 72%);
-  --v-glass: hsl(160 60% 58%);
+  --v-vibes: hsl(160 60% 58%);
   --v-cello: hsl(280 70% 74%);
   --v-choir: #d4ff3a;
   max-width: calc(100vw - 1.5rem);
@@ -756,8 +756,8 @@ img {
 .deck-channels li[data-lamp='piano'] {
   --c: var(--v-piano);
 }
-.deck-channels li[data-lamp='glass'] {
-  --c: var(--v-glass);
+.deck-channels li[data-lamp='vibes'] {
+  --c: var(--v-vibes);
 }
 .deck-channels li[data-lamp='cello'] {
   --c: var(--v-cello);
