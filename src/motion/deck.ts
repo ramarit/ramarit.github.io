@@ -1,5 +1,5 @@
 import { ensureSoundtrack } from './audio'
-import type { VoiceName } from './sound'
+import type { Control, VoiceName } from './sound'
 import { reduceMotion } from './core'
 import { getField } from './gl/field'
 import { createOrrery } from './orrery'
@@ -96,6 +96,29 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   })
   showRec()
   dialog.addEventListener('close', endTake)
+
+  // Tone: each slider sets one control; its value is spoken as how far toward which end.
+  dialog.querySelectorAll<HTMLInputElement>('[data-control]').forEach((input) => {
+    const name = input.dataset.control as Control
+    const [lo, hi] = (input.dataset.ends ?? '|').split('|')
+    const show = () => {
+      const v = Number(input.value)
+      input.style.setProperty('--v', `${v}%`)
+      input.setAttribute('aria-valuetext', v === 50 ? 'As tuned' : `${v < 50 ? lo : hi}, ${Math.abs(v - 50) * 2}%`)
+    }
+    input.value = String(Math.round(music.controls[name] * 100))
+    show()
+    input.addEventListener('input', () => {
+      music.setControl(name, Number(input.value) / 100)
+      show()
+    })
+    // A double-click puts it back as tuned.
+    input.addEventListener('dblclick', () => {
+      input.value = '50'
+      music.setControl(name, 0.5)
+      show()
+    })
+  })
 
   const strike = (i: number) => {
     if (!music.playing) return

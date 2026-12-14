@@ -49,6 +49,9 @@ export interface Soundtrack {
   restore(): void
   /** Whether the score's loops have been cleared. */
   readonly cleared: boolean
+  /** The listener's tone controls, each 0..1; 0.5 is the mix as tuned. */
+  readonly controls: Record<Control, number>
+  setControl(name: Control, value: number): void
   /** Voices now playing recordings rather than the synth. */
   sampled(): VoiceName[]
   /** Seconds of music played so far (the deck's tape counter). */
@@ -59,6 +62,7 @@ export interface Soundtrack {
 }
 
 export type VoiceName = 'piano' | 'vibes' | 'cello' | 'choir'
+export type Control = 'space' | 'tape' | 'tremolo'
 export interface LoopView {
   voice: VoiceName
   note: string
@@ -160,6 +164,9 @@ const CLASSIC = typeof location !== 'undefined' && new URLSearchParams(location.
 
 const midiFreq = (n: number): number => 440 * Math.pow(2, (n - 69) / 12)
 const rand = (a: number, b: number): number => a + Math.random() * (b - a)
+/** A control's value (0..1) mapped through three points: off, as tuned (0.5), full. */
+const dial = (v: number, lo: number, mid: number, hi: number): number =>
+  v < 0.5 ? lo + (mid - lo) * (v / 0.5) : mid + (hi - mid) * ((v - 0.5) / 0.5)
 
 // Reverb impulse: stereo exponentially decaying noise, ~4.5s (decays ~60dB over its length).
 // The classic, bright room (?classic).
@@ -288,6 +295,8 @@ const cello: Voice = (ctx, out, f, t, vel) => {
 // Vibes: a vibraphone. Its bars ring at the note and, much fainter and shorter, two octaves up
 // (the 1:4 tuning real bars are cut to), struck with a soft mallet (a breath of filtered
 // noise), and the motor's slow tremolo on the lot. Long ring, no swell. Peak <= 0.1.
+// The motor's setting, 0 (off) .. 1 (fast and deep); 0.5 as tuned. Read as each note is struck.
+let motorSetting = 0.5
 const vibes: Voice = (ctx, out, f, t, vel) => {
   const ring = CLASSIC ? rand(3, 4) : rand(5, 7)
   const end = t + ring + 0.2
@@ -297,11 +306,13 @@ const vibes: Voice = (ctx, out, f, t, vel) => {
   g.gain.exponentialRampToValueAtTime(0.0001, t + ring)
   // The motor: amplitude tremolo, a few times a second.
   const trem = ctx.createGain()
-  trem.gain.value = 0.8
+  const m = motorSetting
+  const swing = Math.min(0.45, 0.4 * m)
+  trem.gain.value = 1 - swing
   const motor = ctx.createOscillator()
-  motor.frequency.value = rand(3.6, 4.4)
+  motor.frequency.value = (1.5 + 5 * m) * rand(0.9, 1.1)
   const depth = ctx.createGain()
-  depth.gain.value = 0.2
+  depth.gain.value = swing
   motor.connect(depth).connect(trem.gain)
   g.connect(trem).connect(out)
   const nodes: AudioNode[] = [g, trem, motor, depth]
@@ -496,6 +507,8 @@ export function createSoundtrack(): Soundtrack {
     clearAll: () => {},
     restore: () => {},
     cleared: false,
+    controls: { space: 0.5, tape: 0.5, tremolo: 0.5 },
+    setControl: () => {},
     destroy: () => {},
   }
   if (typeof window === 'undefined') return inert
@@ -539,6 +552,40 @@ export function createSoundtrack(): Soundtrack {
   let take: { start: number; notes: { at: number; step: number; voice: VoiceName }[] } | null = null
   let takes = 0
   let userVolume = 0.8
+  // The tone controls, and the parts of the graph they move (filled in by build()).
+  const controls: Record<Control, number> = { space: 0.5, tape: 0.5, tremolo: 0.5 }
+  const dials: {
+    wet?: GainNode
+    dry?: GainNode
+    send?: GainNode
+    wobble: [AudioParam, number][]
+    drive?: GainNode
+    makeup?: GainNode
+    hiss?: GainNode
+  } = { wobble: [] }
+  function applyControls(): void {
+    if (!ctx) return
+    const now = ctx.currentTime
+    const to = (p: AudioParam | undefined, v: number) => {
+      if (!p) return
+      p.cancelScheduledValues(now)
+      p.setTargetAtTime(v, now, 0.15)
+    }
+    // Space: from a dry room to a wash. 0.5 is the hall as tuned.
+    const sp = controls.space
+    to(dials.wet?.gain, dial(sp, 0.08, CLASSIC ? 0.85 : 0.6, 1.05))
+    to(dials.dry?.gain, dial(sp, 0.5, CLASSIC ? 0.2 : 0.22, 0.1))
+    to(dials.send?.gain, dial(sp, 0.03, 0.22, 0.34))
+    // Tape: from clean to a worn cassette (more wow and flutter, more drive, more hiss).
+    const tp = controls.tape
+    const w = dial(tp, 0, 1, 2.6)
+    for (const [param, base] of dials.wobble) to(param, base * w)
+    const drive = dial(tp, 0.55, 0.9, 2.2)
+    to(dials.drive?.gain, drive)
+    to(dials.makeup?.gain, Math.sqrt(0.9 / drive))
+    to(dials.hiss?.gain, dial(tp, 0, 0.006, 0.018))
+    motorSetting = controls.tremolo
+  }
   const listeners = new Set<(voice: VoiceName) => void>()
   // What each voice plays through: the synth at first, its recordings once they've arrived.
   const instruments: Record<VoiceName, Voice> = { ...SYNTH }
@@ -613,6 +660,7 @@ export function createSoundtrack(): Soundtrack {
         g.gain.value = depth
         o.connect(g).connect(wobble.delayTime)
         o.start()
+        dials.wobble.push([g.gain, depth])
       }
       lfo(0.23, 0.0024) // wow
       lfo(0.071, 0.0016) // a slower drift on top
@@ -622,8 +670,12 @@ export function createSoundtrack(): Soundtrack {
       sat.oversample = '2x'
       const into = c.createGain()
       into.gain.value = 0.9
-      colour.connect(wobble).connect(into).connect(sat)
-      colourOut = sat
+      // Driven harder, the saturator gets louder too: the makeup gain holds the level.
+      const makeup = c.createGain()
+      colour.connect(wobble).connect(into).connect(sat).connect(makeup)
+      colourOut = makeup
+      dials.drive = into
+      dials.makeup = makeup
     }
 
     // Voices and one-shots meet at a bus, which splits into a dry path and the reverb.
@@ -636,11 +688,14 @@ export function createSoundtrack(): Soundtrack {
     dry.gain.value = CLASSIC ? 0.2 : 0.22
     bus.connect(dry).connect(colour)
     bus.connect(convolver).connect(wet).connect(colour)
+    dials.wet = wet
+    dials.dry = dry
     if (!CLASSIC) {
       // Tape echo: two long delays, one a side, each feeding the other through a darkening
       // filter, so a note comes back a few times, softer and duller each time, and into the hall.
       const send = c.createGain()
       send.gain.value = 0.22
+      dials.send = send
       const merge = c.createChannelMerger(2)
       const [dl, dr] = [2.31, 3.47].map((time) => {
         const d = c.createDelay(5)
@@ -699,6 +754,7 @@ export function createSoundtrack(): Soundtrack {
       hissTone.Q.value = 0.4
       const hissLevel = c.createGain()
       hissLevel.gain.value = 0.006
+      dials.hiss = hissLevel
       hiss.connect(hissTone).connect(hissLevel).connect(master)
       hiss.start()
 
@@ -741,6 +797,7 @@ export function createSoundtrack(): Soundtrack {
       voiceGain[v] = g
     }
     applyVoiceLevels(true)
+    applyControls()
     next = loops.map((l) => c.currentTime + l.offset)
     return c
   }
@@ -1010,6 +1067,13 @@ export function createSoundtrack(): Soundtrack {
     },
     get cleared() {
       return cleared
+    },
+    get controls() {
+      return { ...controls }
+    },
+    setControl(name: Control, value: number) {
+      controls[name] = Math.max(0, Math.min(1, value))
+      applyControls()
     },
     sampled() {
       return [...real]

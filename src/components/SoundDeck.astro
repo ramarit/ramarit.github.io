@@ -37,6 +37,12 @@ const dtop = M
 const dat = (r: R) => at(r, dtop, DW / 2)
 const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
 const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
+// The tone sliders, with what each end sounds like.
+const tone = [
+  { key: 'space', name: 'Space', ends: ['Dry', 'Wash'] },
+  { key: 'tape', name: 'Tape', ends: ['Clean', 'Worn'] },
+  { key: 'tremolo', name: 'Tremolo', ends: ['Still', 'Fast'] },
+]
 ---
 
 <dialog class="deck" data-deck aria-labelledby="deck-title">
@@ -209,6 +215,18 @@ const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
       <li style="--c: var(--v-cello)">Cello</li>
       <li style="--c: var(--v-choir)">Choir</li>
     </ul>
+    <!-- Tone: three sliders over the whole mix; the middle is the sound as tuned. -->
+    <div class="deck-mix" role="group" aria-label="Tone">
+      {
+        tone.map((c) => (
+          <label class="deck-slider">
+            <span class="deck-slider-name mono">{c.name}</span>
+            <input type="range" min="0" max="100" step="1" value="50" data-control={c.key} data-ends={c.ends.join('|')} />
+            <span class="deck-slider-ends mono" aria-hidden="true"><span>{c.ends[0]}</span><span>{c.ends[1]}</span></span>
+          </label>
+        ))
+      }
+    </div>
     <p class="deck-note">
       Every note repeats on its own cycle, so the music drifts and never quite repeats. Click a ring to change
       its instrument.
