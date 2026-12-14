@@ -150,6 +150,24 @@ const SPARKLE = [69, 71, 73, 74, 76, 78, 80, 81, 83, 85, 86, 88] // A4 .. E6
 // Per-voice level trims, so the sum of everything at once stays well under clipping.
 const VOICE_TRIM: Record<VoiceName, number> = { piano: 1, vibes: 0.85, cello: 0.7, choir: 0.6 }
 const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
+// Where each voice stands, so they don't all sit in one place in the mix. Front: more of the
+// direct sound, less hall, and a longer gap before the hall answers (pre). Back: mostly hall,
+// darker (air, a high shelf in dB). Each gets its own part of the spectrum (hp, and a dip where
+// its neighbour lives), its own side (pan) and width (how far its loops spread from there), and
+// its own share of the tape echo. dry/wet/echo scale the shared sends (1 = as before).
+//   piano: in front, a touch left; leaves the low mids to the cello.
+//   cello: the floor, near the middle, narrow; leaves the piano's middle.
+//   vibes: mid-stage, right; above the cello and piano bodies, the echo's main voice.
+//   choir: at the back, wide, mostly hall; out of the low mids altogether.
+const STAGE: Record<
+  VoiceName,
+  { pan: number; width: number; dry: number; wet: number; pre: number; echo: number; hp: number; dip: [number, number]; air: number }
+> = {
+  piano: { pan: -0.12, width: 0.6, dry: 2, wet: 0.55, pre: 0.035, echo: 1, hp: 90, dip: [260, -3], air: 0 },
+  cello: { pan: 0.04, width: 0.25, dry: 1.4, wet: 0.75, pre: 0.025, echo: 0.4, hp: 45, dip: [900, -2.5], air: -3 },
+  vibes: { pan: 0.3, width: 0.55, dry: 1, wet: 0.95, pre: 0.015, echo: 1.4, hp: 240, dip: [520, -2], air: -1 },
+  choir: { pan: -0.04, width: 1, dry: 0.3, wet: 1.3, pre: 0, echo: 0.3, hp: 200, dip: [380, -3.5], air: -5 },
+}
 // Every knob on the rack starts as tuned.
 const CONTROLS: Record<Control, number> = {
   bed: 0.5,
@@ -817,7 +835,39 @@ export function createSoundtrack(): Soundtrack {
     fx.connect(bus)
     for (const v of VOICES) {
       chan[v] = c.createGain()
-      chan[v].connect(bus)
+      if (CLASSIC) chan[v].connect(bus)
+      else {
+        // The voice's strip: its part of the spectrum, its side, then its own sends to the dry
+        // path, the hall (after its pre-delay) and the tape echo.
+        const st = STAGE[v]
+        const filter = (type: BiquadFilterType, f: number, gain = 0, q = 0.7) => {
+          const b = c.createBiquadFilter()
+          b.type = type
+          b.frequency.value = f
+          b.gain.value = gain
+          b.Q.value = q
+          return b
+        }
+        const pan = c.createStereoPanner()
+        pan.pan.value = st.pan
+        chan[v]
+          .connect(filter('highpass', st.hp))
+          .connect(filter('peaking', st.dip[0], st.dip[1], 0.9))
+          .connect(filter('highshelf', 3200, st.air))
+          .connect(pan)
+        const send = (k: number, to: AudioNode) => {
+          const g = c.createGain()
+          g.gain.value = k
+          pan.connect(g).connect(to)
+          return g
+        }
+        send(st.dry, dry)
+        const pre = c.createDelay(0.2)
+        pre.delayTime.value = st.pre
+        send(st.wet, pre)
+        pre.connect(convolver)
+        if (dials.send) send(st.echo, dials.send)
+      }
       const g = c.createGain()
       g.gain.value = 0
       g.connect(chan[v])
@@ -854,7 +904,8 @@ export function createSoundtrack(): Soundtrack {
     let p = panners.get(key)
     if (!p) {
       const sp = ctx.createStereoPanner()
-      const spread = Math.min(0.85, 0.25 + Math.max(0, loops[i].note - 45) / 45)
+      // Within the voice's own width (its strip sets which side it's on).
+      const spread = Math.min(0.85, 0.25 + Math.max(0, loops[i].note - 45) / 45) * (out === fx ? 1 : STAGE[v].width)
       sp.pan.value = (i % 2 ? 1 : -1) * spread * (0.6 + ((i * 0.37) % 0.4))
       sp.connect(out)
       panners.set(key, sp)
