@@ -630,6 +630,22 @@ img {
   .deck.is-synth .deck-loops {
     display: none;
   }
+  /* Stacked, the player is a full-screen sheet that scrolls as a page, without a scrollbar of
+     its own inside the screen's. */
+  .deck {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    scrollbar-width: none;
+  }
+  .deck::-webkit-scrollbar {
+    display: none;
+  }
+  /* ...and the page under it holds still. */
+  html:has(.deck[open]) {
+    overflow: hidden;
+  }
   /* One octave on a phone: two would leave the keys too narrow to play. */
   .deck-synth-body.is-wide {
     display: none;
