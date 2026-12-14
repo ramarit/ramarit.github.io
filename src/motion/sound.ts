@@ -61,7 +61,7 @@ export interface Soundtrack {
   /** The beat's style, and every style in order with its name. */
   readonly beatStyle: BeatStyle
   setBeatStyle(style: BeatStyle): void
-  beatStyles(): { id: BeatStyle; name: string }[]
+  beatStyles(): { id: BeatStyle; name: string; short: string }[]
   /** Called as each kick and snare of the beat sounds. Returns an unsubscribe. */
   onHit(fn: (part: 'kick' | 'snare') => void): () => void
   destroy(): void
@@ -459,6 +459,7 @@ const DRUM_LEVEL: Record<Drum, number> = { kick: 0.16, snare1: 0.1, snare2: 0.1,
 export type BeatStyle = 'lofi' | 'break' | 'techno' | 'halftime'
 interface Style {
   name: string
+  short?: string // for a phone's key cap
   bpm: number
   swing: number
   kicks: number[][]
@@ -482,7 +483,7 @@ const STYLES: Record<BeatStyle, Style> = {
   // Four on the floor, straight: open hats on the offbeat, sixteenths ticking, a deep pump.
   techno: { name: 'Techno', bpm: 118, swing: 0.5, kicks: [[0, 4, 8, 12], [0, 4, 8, 12], [0, 4, 8, 12], [0, 4, 8, 12, 14]], snares: [4, 12], snareVel: 0.6, late: 0, ghosts: [], ghostP: 0, hats: 16, hatGhostP: 0, open: [2, 6, 10, 14], openAll: true, duck: 0.45, level: 0.55 },
   // Half time: one snare a bar, on the three; a slow, heavy sway.
-  halftime: { name: 'Half-time', bpm: 80, swing: 0.56, kicks: [[0, 7], [0, 3, 7], [0, 7, 10], [0, 7, 13]], snares: [8], snareVel: 1, late: 0.02, ghosts: [14], ghostP: 0.3, hats: 8, hatGhostP: 0.1, open: [], openAll: false, duck: 0.25, level: 1 },
+  halftime: { name: 'Half-time', short: 'Half', bpm: 80, swing: 0.56, kicks: [[0, 7], [0, 3, 7], [0, 7, 10], [0, 7, 13]], snares: [8], snareVel: 1, late: 0.02, ghosts: [14], ghostP: 0.3, hats: 8, hatGhostP: 0.1, open: [], openAll: false, duck: 0.25, level: 1 },
 }
 const STYLE_ORDER: BeatStyle[] = ['lofi', 'break', 'techno', 'halftime']
 const LOOK_BEAT = 0.3 // seconds of beat scheduled ahead (short, so it stops promptly)
@@ -1333,7 +1334,7 @@ export function createSoundtrack(): Soundtrack {
       beatAt = 0
     },
     beatStyles() {
-      return STYLE_ORDER.map((id) => ({ id, name: STYLES[id].name }))
+      return STYLE_ORDER.map((id) => ({ id, name: STYLES[id].name, short: STYLES[id].short ?? STYLES[id].name }))
     },
     onHit(fn) {
       hitListeners.add(fn)

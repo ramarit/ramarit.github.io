@@ -33,11 +33,9 @@ const keys = [
 // The synth's frame (rendered as the deck's old drawer): its scene top is y=0 plus the margin.
 const DH = 4.3 + 2 * M
 const dtop = M
-// Two bodies: two octaves on wide screens, the old octave alone on phones (its keys are 7..13,
-// the same keys as the wide one's upper half).
+// The synth's body: two octaves (a list, so a second body can come back if it's ever needed).
 const SYNTHS = [
   { id: 'wide', lay: { drawer: L.drawer, rack: L.rack, synthkeys: L.synthkeys, jack: L.synthjack }, img: '/deck/drawer.webp', w: 3096, h: 708, first: 0 },
-  { id: 'narrow', lay: L.synth7, img: '/deck/drawer7.webp', w: 2848, h: 944, first: 7 },
 ]
 // Two octaves of D Lydian: the low one (new) on Z–M, the old one above it, still on A–J.
 const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯', 'D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
@@ -179,6 +177,22 @@ const CABLES = [
           </button>
         ))
       }
+      <!-- On a phone, Rec and Synth make way for the beat: one key brings it in and out, the other
+           steps through its styles (its label is the style). -->
+      <button class="deck-key is-phone" type="button" data-phone-beat aria-pressed="false" style={at(pad(L.keyrects[0], 0.15))}>
+        <img data-src="/deck/key.webp" alt="" />
+        <span class="deck-key-glyph" aria-hidden="true">
+          <svg viewBox="0 0 20 20"><path d="M2.5 10h3l2-5 3.5 10 2-5h4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" /></svg>
+        </span>
+        <span class="deck-key-label mono">Beat</span>
+      </button>
+      <button class="deck-key is-phone" type="button" data-phone-style aria-label="Beat style: Lo-fi. Press for the next style." style={at(pad(L.keyrects[3], 0.15))}>
+        <img data-src="/deck/key.webp" alt="" />
+        <span class="deck-key-glyph" aria-hidden="true">
+          <svg viewBox="0 0 20 20"><path d="M5 7h10M5 10h10M5 13h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+        </span>
+        <span class="deck-key-label mono" data-phone-style-name>Lo-fi</span>
+      </button>
 
       <!-- The volume scale, printed round the knob. It goes to eleven. -->
       <svg class="deck-knob-scale" viewBox="0 0 100 100" aria-hidden="true" style={circle([L.knob[0], L.knob[1], L.knob[2] + 0.55])}>
@@ -205,7 +219,6 @@ const CABLES = [
   </div>
     <!-- The modular rack: the voices into the mixer, the mix through the effects to Out. Every
          knob is live; the lamps show what each module is doing; the cables carry a pulse per note. -->
-    <div class="mod-scroll" data-mod-scroll>
     <div class="mod" style={`--mh:${MH}`} role="group" aria-label="Modular rack">
       <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="1792" decoding="async" />
       {
@@ -265,7 +278,8 @@ const CABLES = [
         }
       </svg>
     </div>
-    </div>
+    <!-- Phones get the listening player (and the beat); the rest is for a bigger screen. -->
+    <p class="deck-phone-note">For the full experience (the rack, the synth, recording your own loops), open this on a desktop.</p>
   </div>
 
   <!-- The synth, a unit of its own: seven keys, and which voice they play. -->

@@ -623,11 +623,9 @@ img {
     display: block;
     visibility: hidden;
   }
-  .deck-synth-body.is-narrow {
-    display: none;
-  }
 }
-/* Stacked (a phone): the synth takes the loops' place, and the Synth key gives them back. */
+/* Stacked (a tablet, or a phone): the synth takes the loops' place, and the Synth key gives them
+   back. */
 @media not ((min-width: 1000px) and (min-aspect-ratio: 4/3)) {
   .deck.is-synth .deck-loops {
     display: none;
@@ -648,31 +646,31 @@ img {
   html:has(.deck[open]) {
     overflow: hidden;
   }
-  /* The rack, at a size you can read and turn, scrolls sideways; its far edge fades until
-     you reach it. */
-  .deck .mod-scroll {
+}
+/* A phone: the listening player. The deck plays it, the loops show it, and the beat stays (on the
+   keys Rec and Synth give up); the rack and the synth are for a bigger screen, and say so. */
+.deck-key.is-phone,
+.deck-phone-note {
+  display: none;
+}
+@media (max-width: 699px) {
+  .deck .deck-key.is-phone {
     display: block;
-    margin-top: calc(-1.1 * 100cqw / 17.6);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-    mask-image: linear-gradient(90deg, #000 85%, transparent);
   }
-  .deck .mod-scroll[data-end] {
-    mask-image: none;
-  }
-  .mod-scroll::-webkit-scrollbar {
+  .deck :is([data-deck-rec], [data-deck-synth], .mod, .keys-cable),
+  .deck .deck-synth-unit.deck-synth-unit {
     display: none;
   }
-  .deck .mod {
-    --u: calc(44rem / 17.6);
-    width: 44rem;
-    margin-top: 0;
-  }
-  /* One octave on a phone: two would leave the keys too narrow to play. */
-  .deck-synth-body.is-wide {
-    display: none;
+  .deck .deck-phone-note {
+    display: block;
+    margin: 0.9rem auto 0;
+    max-width: 24rem;
+    padding: 0 0.5rem;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+    color: #f2efe899;
   }
 }
 @keyframes synth-in {
@@ -1278,10 +1276,6 @@ img {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-/* The rack in a wrapper that only matters on a phone (where it scrolls sideways). */
-.mod-scroll {
-  display: contents;
-}
 /* The synth's Keys cable, over the whole player: drawn in the rack's units from a 1px box. */
 .keys-cable {
   position: absolute;
@@ -1328,10 +1322,6 @@ img {
 }
 .deck-synth-jack {
   position: absolute;
-}
-/* The phone's synth: room for the voice, not the hint. */
-.is-narrow .deck-readout-hint {
-  display: none;
 }
 .deck-synth-jack-label {
   position: absolute;

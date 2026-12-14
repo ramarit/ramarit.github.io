@@ -33,6 +33,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const KEYMAP = 'zxcvbnmasdfghj'
   const LOW = 7
   const roomy = window.matchMedia('(min-width: 1000px) and (min-aspect-ratio: 4/3)')
+  // A phone gets the listening player: no synth, no rack (the CSS hides them at the same width).
+  const phone = window.matchMedia('(max-width: 699px)')
   // The synth plays one voice at a time, the one its Keys cable is patched into (so every loop
   // recorded from it is one instrument). A voice's Keys jack in the rack re-patches it.
   let patched: VoiceName = 'piano'
@@ -106,10 +108,6 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     plugs[0]?.setAttribute('transform', `translate(${x1.toFixed(3)} ${y1.toFixed(3)})`)
     plugs[1]?.setAttribute('transform', `translate(${x2.toFixed(3)} ${y2.toFixed(3)})`)
   }
-  // The phone's rack scrolls sideways: its far edge fades until you reach it.
-  const modScroll = dialog.querySelector<HTMLElement>('[data-mod-scroll]')
-  const scrollEdge = () => modScroll?.toggleAttribute('data-end', modScroll.scrollLeft + modScroll.clientWidth >= modScroll.scrollWidth - 4)
-  modScroll?.addEventListener('scroll', scrollEdge, { passive: true })
 
   const music = ensureSoundtrack()
   const orreryCanvas = dialog.querySelector<HTMLCanvasElement>('[data-orrery]')
@@ -270,15 +268,36 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // The beat's style: one toggle that steps through them (each with its own tempo).
   const styleButton = dialog.querySelector<HTMLButtonElement>('[data-beat-style]')
   const styleName = dialog.querySelector<HTMLElement>('[data-beat-style-name]')
+  // On a phone, two of the deck's keys: one brings the beat in and out, the other steps the style.
+  const phoneBeat = dialog.querySelector<HTMLButtonElement>('[data-phone-beat]')
+  const phoneStyle = dialog.querySelector<HTMLButtonElement>('[data-phone-style]')
+  const phoneStyleName = dialog.querySelector<HTMLElement>('[data-phone-style-name]')
   const showStyle = () => {
-    const name = music.beatStyles().find((st) => st.id === music.beatStyle)?.name ?? ''
+    const st = music.beatStyles().find((st) => st.id === music.beatStyle)
+    const name = st?.name ?? ''
     if (styleName) styleName.textContent = name
-    styleButton?.setAttribute('aria-label', `Beat style: ${name}. Press for the next style.`)
+    if (phoneStyleName) phoneStyleName.textContent = st?.short ?? name
+    for (const el of [styleButton, phoneStyle]) el?.setAttribute('aria-label', `Beat style: ${name}. Press for the next style.`)
+    const on = music.controls.beat >= 0.01
+    phoneBeat?.setAttribute('aria-pressed', String(on))
+    phoneBeat?.setAttribute('aria-label', on ? 'Beat: on. Press to stop it.' : 'Beat: off. Press to bring it in.')
   }
-  styleButton?.addEventListener('click', () => {
+  const nextStyle = () => {
     const all = music.beatStyles()
     const k = all.findIndex((st) => st.id === music.beatStyle)
     music.setBeatStyle(all[(k + 1) % all.length].id)
+    showStyle()
+  }
+  styleButton?.addEventListener('click', nextStyle)
+  phoneStyle?.addEventListener('click', () => {
+    // With the beat out, the first press brings it in as shown; after that, the next style.
+    if (music.controls.beat < 0.01) {
+      music.setControl('beat', 0.5)
+      showStyle()
+    } else nextStyle()
+  })
+  phoneBeat?.addEventListener('click', () => {
+    music.setControl('beat', music.controls.beat >= 0.01 ? 0 : 0.5)
     showStyle()
   })
   showStyle()
@@ -323,10 +342,11 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     if (field) field.state.vel = Math.max(-1.5, Math.min(1.5, field.state.vel + (i % 2 ? 0.35 : -0.35)))
   }
   const setSynth = (on: boolean, reveal = false) => {
+    if (phone.matches) on = false
     const was = dialog.classList.contains('is-synth')
     dialog.classList.toggle('is-synth', on)
     synthKey?.setAttribute('aria-pressed', String(on))
-    // Stacked (a phone), it takes the loops' place below the rack: bring it into view.
+    // Stacked (a tablet), it takes the loops' place below the rack: bring it into view.
     if (on && !was && reveal && !roomy.matches) synthUnit?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })
   }
   skeys.forEach((key) =>
@@ -416,7 +436,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     pictures()
     if (!dialog.open) dialog.showModal()
     setSynth(synthChosen ?? roomy.matches)
-    scrollEdge()
+    showStyle()
     last = 0
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(frame)

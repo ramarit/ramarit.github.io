@@ -164,10 +164,7 @@ SW = 24.2
 _s = synth_layout(SW, 14)
 L['drawer'], L['rack'], L['synthkeys'] = _s['drawer'], _s['rack'], _s['synthkeys']
 KX0, KX1 = _s['kx']
-SW7 = 16.2
-_s7 = synth_layout(SW7, 7)
 L['synthjack'] = _s['jack']
-L['synth7'] = {k: _s7[k] for k in ('drawer', 'rack', 'synthkeys', 'jack')}
 
 def rect_c(r): return r[0] + r[2] / 2, r[1] + r[3] / 2
 
@@ -322,8 +319,7 @@ def build_synth(tag, sw, lay):
         parts.append(use(rrect(f'cheek{tag}{side}', CHEEK, 4.3, 1.8, 0.25, side * (sw / 2 - CHEEK / 2), -2.15, 0.12), CHEEKM))
     return parts
 synth_parts = build_synth('', SW, _s)
-synth7_parts = build_synth('7', SW7, _s7)
-drawer, drawer7 = synth_parts[0], synth7_parts[0]
+drawer = synth_parts[0]
 DY = 0
 skeys = []
 for i, r in enumerate(L['synthkeys']):
@@ -487,12 +483,11 @@ def shoot(name, cx, cy, w, h, show, shadow=True):
     sc.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
 
-deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + synth_parts + synth7_parts + [knob, floor, mknob, mskirt]
+deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + synth_parts + [knob, floor, mknob, mskirt]
               and not o.name.startswith(('c_', 'dkeys'))]
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
 shoot('drawer', 0, -2.15, SW + 2 * M, 4.3 + 2 * M, synth_parts, shadow=False)
-shoot('drawer7', 0, -2.15, SW7 + 2 * M, 4.3 + 2 * M, synth7_parts, shadow=False)
 rx, ry, rr = L['reels'][0]
 # Just the hub: the tape wound on it is drawn live, so the spools can fill and empty as it plays.
 shoot('reel', rx, ry, 0.8, 0.8, [o for o in reels if o.name == 'hub0' or o.name.startswith('tooth0')], shadow=False)
