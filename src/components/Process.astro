@@ -27,7 +27,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
         <ol class="process-track">
           {
             process.map((step, i) => (
-              <li class="process-panel" data-step={i}>
+              <li class="process-panel" data-step={i} data-stage={step.stage}>
                 <p class="mono process-index">
                   <span class="sr-only">Step </span>
                   {pad(i + 1)} <span aria-hidden="true">/ {pad(process.length)}</span>

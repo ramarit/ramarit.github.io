@@ -16,19 +16,25 @@ export const site = {
 
 export const process = [
   {
-    title: 'Sketch',
+    // title: the step, as read. stage: the short name of what's on screen at that step (the
+    // caption, the build line's button and the stack's sheet labels).
+    title: 'Agree on the shape',
+    stage: 'Sketch',
     body: 'Start with the goal and the audience, then a rough layout everyone can react to before anything is built.',
   },
   {
-    title: 'Structure',
+    title: 'Turn it into a system',
+    stage: 'Layout',
     body: 'The sketch becomes a system: a grid, tokens and components that a whole team can build with.',
   },
   {
-    title: 'Code',
+    title: 'Build it so it lasts',
+    stage: 'Code',
     body: 'Typed, tested, accessible code. Components in Storybook, content in a headless CMS, motion in GSAP.',
   },
   {
-    title: 'Ship',
+    title: 'Launch, then measure',
+    stage: 'Live',
     body: 'Fast pages that marketers can publish on their own, measured in GA4 and improved with A/B tests.',
   },
 ]

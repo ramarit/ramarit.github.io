@@ -14,7 +14,7 @@ const HUES: (number | null)[] = [222, 160, 280, null]
 // (over LAND screens of Work's rise).
 const OPEN = 1.2
 const SPREAD = 0.8
-const STACK = ['All four at once', 'Sketch, layout, code, shipped: one page']
+const STACK = ['All four at once', 'Sketch, layout, code, live: one page']
 const LAND = 1
 // The stack's camera: every sheet, and Work landing on them, is seen through the same lens.
 const LENS_3D = 2400
@@ -181,7 +181,7 @@ export const process: Scene = (root, c) => {
   const last = panels.length - 1
   // The stages: the four steps, then the handoff to Work.
   const end = layers.length - 1
-  const titles = panels.map((p) => p.querySelector('h3')?.textContent?.trim() ?? '')
+  const titles = panels.map((p) => p.dataset.stage ?? p.querySelector('h3')?.textContent?.trim() ?? '')
   const view = { phase: 0, draw: 0, open: 0 }
   // Each built layer's name, on its sheet when the stack opens.
   const sheets = layers

@@ -1333,6 +1333,14 @@ main {
   line-height: 1.05;
   letter-spacing: -0.02em;
   margin-bottom: 0.5rem;
+  text-wrap: balance;
+}
+/* Four across: two lines for every title, so the bodies start on one line. */
+@media (min-width: 1000px) {
+  .process-panel h3 {
+    max-width: 7em;
+    min-height: 2.1em;
+  }
 }
 .process-body {
   color: var(--ink-soft);
@@ -1835,6 +1843,9 @@ html.js-motion {
   }
   .js-motion .work .work-head {
     flex: none;
+    /* Full width, like every other section's header: in this flex column, .wrap's auto margins
+       would otherwise shrink it to its content and centre it. */
+    width: 100%;
     margin-bottom: clamp(1rem, 3vh, 2rem);
   }
   /* One grid across all cards: row 1 = covers, row 2 = text. Cards span both rows as a
