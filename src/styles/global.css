@@ -469,7 +469,10 @@ img {
 }
 /* What the hovered ring is, on its own line under the rings (the middle shows the count). */
 .deck-orrery-read {
+  /* One line held open, empty or not, so hovering a ring doesn't move the column. */
   min-height: 1.3em;
+  line-height: 1.3;
+  white-space: nowrap;
   margin: 0.4rem 0 0;
   font-size: 0.72rem;
   letter-spacing: 0.04em;
