@@ -227,7 +227,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const was = dialog.classList.contains('is-synth')
     dialog.classList.toggle('is-synth', on)
     synthKey?.setAttribute('aria-pressed', String(on))
-    // Stacked (a phone), it comes out below the rack: bring it into view.
+    // Stacked (a phone), it takes the loops' place below the rack: bring it into view.
     if (on && !was && reveal && !roomy.matches) synthUnit?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })
   }
   skeys.forEach((key, i) =>
@@ -316,13 +316,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     raf = requestAnimationFrame(frame)
   }
 
-  // Where there's room for it (beside the deck), the synth is simply out; the Synth key still puts
-  // it away.
+  // The synth waits for the Synth key (docked, it takes room from the deck), unless chosen before.
   let synthChosen: boolean | null = null
   const open = () => {
     pictures()
     if (!dialog.open) dialog.showModal()
-    setSynth(synthChosen ?? roomy.matches)
+    setSynth(synthChosen ?? false)
     last = 0
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(frame)
