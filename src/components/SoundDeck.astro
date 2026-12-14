@@ -36,7 +36,7 @@ const dtop = M
 // Two bodies: two octaves on wide screens, the old octave alone on phones (its keys are 7..13,
 // the same keys as the wide one's upper half).
 const SYNTHS = [
-  { id: 'wide', lay: { drawer: L.drawer, rack: L.rack, synthkeys: L.synthkeys }, img: '/deck/drawer.webp', w: 3096, h: 708, first: 0 },
+  { id: 'wide', lay: { drawer: L.drawer, rack: L.rack, synthkeys: L.synthkeys, jack: L.synthjack }, img: '/deck/drawer.webp', w: 3096, h: 708, first: 0 },
   { id: 'narrow', lay: L.synth7, img: '/deck/drawer7.webp', w: 2848, h: 944, first: 7 },
 ]
 // Two octaves of D Lydian: the low one (new) on Z–M, the old one above it, still on A–J.
@@ -148,17 +148,6 @@ const CABLES = [
         <p class="deck-counter mono" data-counter>000</p>
       </div>
 
-      <!-- One lamp per voice, lit as it plays. -->
-      <ul class="deck-channels" aria-hidden="true">
-        {
-          L.lamps.map(([x, y], i) => (
-            <li data-lamp={channels[i].toLowerCase()} style={at([x - 0.45, y - 0.75, 0.9, 1.05])}>
-              <span class="deck-led" />
-              <span class="deck-lamp-name">{channels[i]}</span>
-            </li>
-          ))
-        }
-      </ul>
 
       {
         L.keyrects.map((r, i) => (
@@ -212,6 +201,7 @@ const CABLES = [
   </div>
     <!-- The modular rack: the voices into the mixer, the mix through the effects to Out. Every
          knob is live; the lamps show what each module is doing; the cables carry a pulse per note. -->
+    <div class="mod-scroll" data-mod-scroll>
     <div class="mod" style={`--mh:${MH}`} role="group" aria-label="Modular rack">
       <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="1792" decoding="async" />
       {
@@ -225,10 +215,13 @@ const CABLES = [
                 return <span class="mod-led" data-mod-led={id} aria-hidden="true" style={`${mcircle([lx, ly, 0.13])};--c:${c}`} />
               })}
               {Object.entries(m.jacks)
-                .filter(([j]) => j === 'in' || j === 'out')
+                .filter(([j]) => j === 'in' || j === 'out' || j === 'keys')
                 .map(([j, [jx, jy]]) => (
                   <span class="mod-jack-label mono" aria-hidden="true" style={mat([jx - 0.5, jy + 0.28, 1, 0.3])}>{j}</span>
                 ))}
+              {m.jacks.keys && (
+                <button type="button" class="mod-jack-hit" data-keys-jack={m.id} aria-pressed={m.id === 'piano' ? 'true' : 'false'} aria-label={`Patch the synth's keys into ${NAME[m.id]}`} style={mcircle([m.jacks.keys[0], m.jacks.keys[1], 0.32])} />
+              )}
               {Object.entries(m.knobs).map(([k, [kx, ky, kr]]) => (
                 <>
                   <div class="mod-knob" data-mod-knob={k} role="slider" tabindex="0" aria-label={KNOB[k][1]} aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" style={mcircle([kx, ky, kr + 0.12])}>
@@ -263,6 +256,7 @@ const CABLES = [
         }
       </svg>
     </div>
+    </div>
   </div>
 
   <!-- The synth, a unit of its own: seven keys, and which voice they play. -->
@@ -274,20 +268,14 @@ const CABLES = [
         return (
           <div class={`deck-synth-body is-${id}`} style={`--dw:${dw};--dh:${DH}`}>
             <img class="deck-img" data-src={img} alt="" width={w} height={h} decoding="async" />
-            <!-- The channel rack: which voice the keys play, one at a time. -->
-            <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(lay.rack, -0.12))}>
-              <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
-              {
-                channels.map((name, i) => (
-                  <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'} style={`--c:var(--v-${name.toLowerCase()})`}>
-                    <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
-                    <span class="deck-row-name">{name}</span>
-                    <span class="deck-row-meter" aria-hidden="true"><span /></span>
-                    <span class="deck-row-switch" aria-hidden="true" />
-                  </button>
-                ))
-              }
+            <!-- The display: which voice the keys play (the voice its Keys cable is patched into). -->
+            <div class="deck-readout" style={dat(pad(lay.rack, -0.2))} aria-hidden="true">
+              <span class="deck-readout-head mono">Keys play</span>
+              <span class="deck-readout-voice" data-readout>Piano</span>
+              <span class="deck-readout-hint mono">Patch a voice's Keys jack to change</span>
             </div>
+            <span class="deck-synth-jack" data-synth-jack style={dat([lay.jack[0] - 0.2, lay.jack[1] - 0.2, 0.4, 0.4])} />
+            <span class="deck-synth-jack-label mono" aria-hidden="true" style={dat([lay.jack[0] - 0.5, lay.jack[1] - 0.6, 1, 0.3])}>Keys</span>
             <div class="deck-synth" role="group" aria-label="Synth keys">
               {
                 lay.synthkeys.map((r, k) => {
@@ -315,6 +303,25 @@ const CABLES = [
     <span>Cello: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
     Versilian Studios (CC0)</span>
   </p>
+
+  <!-- The synth's Keys cable: from its jack up into the voice it plays. Drawn across the whole
+       player (it runs between two units), placed from the jacks' positions on screen. -->
+  <svg class="keys-cable" data-keys-cable aria-hidden="true">
+    <g>
+      <path class="mod-cable-shade" />
+      <path class="mod-cable" />
+      <path class="mod-cable-hi" />
+      <path class="mod-cable-pulse" data-keys-pulse pathLength="100" />
+      {[0, 1].map(() => (
+        <g class="keys-plug">
+          <circle class="mod-plug-shade" r="0.24" cx="0.06" cy="0.1" />
+          <circle class="mod-plug" r="0.22" />
+          <circle class="mod-plug-ring" r="0.12" />
+          <circle class="mod-plug-cap" r="0.07" />
+        </g>
+      ))}
+    </g>
+  </svg>
 
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
        loop's period; the note sounds as it crosses the top. -->

@@ -648,6 +648,28 @@ img {
   html:has(.deck[open]) {
     overflow: hidden;
   }
+  /* The rack, at a size you can read and turn, scrolls sideways; its far edge fades until
+     you reach it. */
+  .deck .mod-scroll {
+    display: block;
+    margin-top: calc(-1.1 * 100cqw / 17.6);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  .deck .mod-scroll[data-end] {
+    mask-image: none;
+  }
+  .mod-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .deck .mod {
+    --u: calc(44rem / 17.6);
+    width: 44rem;
+    margin-top: 0;
+  }
   /* One octave on a phone: two would leave the keys too narrow to play. */
   .deck-synth-body.is-wide {
     display: none;
@@ -673,7 +695,6 @@ img {
 /* Silk-screened legends: a solid ink, set close, sitting in the anodising (a hairline of shade
    above each letter). Mono is kept for readouts: the counter and the note names. */
 .deck-brand,
-.deck-channels .deck-lamp-name,
 .deck-key-label {
   font-family: var(--body);
   font-weight: 500;
@@ -824,63 +845,6 @@ img {
   text-shadow: 0 0 6px #d4ff3a88;
 }
 
-/* Lamps: light behind the render's frosted diffusers, and their names printed beneath. */
-.deck-channels {
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  pointer-events: none;
-}
-.deck-channels li {
-  --on: 0;
-  position: absolute;
-}
-.deck-channels li[data-lamp='piano'] {
-  --c: var(--v-piano);
-}
-.deck-channels li[data-lamp='vibes'] {
-  --c: var(--v-vibes);
-}
-.deck-channels li[data-lamp='cello'] {
-  --c: var(--v-cello);
-}
-.deck-channels li[data-lamp='choir'] {
-  --c: var(--v-choir);
-}
-/* The light behind each frosted diffuser, in its voice's colour (as in the loops legend). */
-.deck-led {
-  position: absolute;
-  left: 50%;
-  top: calc(0.3 * var(--u));
-  width: calc(0.3 * var(--u));
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in oklab, var(--c) 55%, #fff) 0 30%, var(--c) 72%, transparent 100%);
-  box-shadow: 0 0 calc(0.4 * var(--u)) calc(0.04 * var(--u)) var(--c);
-  mix-blend-mode: screen;
-  opacity: var(--on);
-}
-/* The channel rack: rows on the drawer's backlit glass, like a DAW's channel list. */
-.deck-rack {
-  position: absolute;
-  display: grid;
-  grid-template-rows: auto repeat(4, 1fr);
-  gap: calc(0.06 * var(--u));
-  padding: calc(0.1 * var(--u)) calc(0.14 * var(--u));
-  font-size: clamp(8px, calc(0.27 * var(--u)), 13px);
-}
-.deck-rack-head {
-  display: flex;
-  align-items: center;
-  gap: 0.8em;
-  padding: 0 calc(0.04 * var(--u));
-  font-size: 0.72em;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #a9a6a0;
-}
 .deck-record {
   display: flex;
   flex-wrap: wrap;
@@ -918,87 +882,6 @@ img {
   color: #f2efe8a0;
   text-align: center;
 }
-.deck-row {
-  --hit: 0;
-  display: grid;
-  grid-template-columns: 1.4em 1fr 2.4em 1.6em;
-  align-items: center;
-  gap: 0.6em;
-  padding: 0 calc(0.12 * var(--u));
-  border: 1px solid #ffffff16;
-  border-radius: calc(0.08 * var(--u));
-  background: #ffffff05;
-  color: #a9a6a0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    color 0.15s;
-}
-.deck-row:hover {
-  border-color: #ffffff40;
-  color: #e9e6df;
-}
-.deck-row[aria-pressed='true'] {
-  border-color: color-mix(in oklab, var(--c) 55%, transparent);
-  background: color-mix(in oklab, var(--c) 12%, transparent);
-  color: #f2efe8;
-}
-.deck-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.deck-row-num {
-  font-size: 0.8em;
-  opacity: 0.6;
-}
-.deck-row-name {
-  letter-spacing: 0.04em;
-}
-/* A little level bar: kicks on each of this voice's notes. */
-.deck-row-meter {
-  height: 0.35em;
-  border-radius: 99px;
-  background: #ffffff12;
-  overflow: hidden;
-}
-.deck-row-meter > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--c);
-  transform: scaleX(var(--hit));
-  transform-origin: left;
-}
-/* The on switch: a square lamp, lit lime when the voice is in. */
-.deck-row-switch {
-  justify-self: end;
-  width: 0.9em;
-  height: 0.9em;
-  border-radius: 0.2em;
-  border: 1px solid #ffffff40;
-  transition:
-    background-color 0.15s,
-    box-shadow 0.15s;
-}
-.deck-row[aria-pressed='true'] .deck-row-switch {
-  border-color: var(--c);
-  background: var(--c);
-  box-shadow: 0 0 0.6em color-mix(in oklab, var(--c) 55%, transparent);
-}
-.deck-channels .deck-lamp-name {
-  position: absolute;
-  top: calc(0.58 * var(--u));
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: clamp(6px, calc(0.19 * var(--u)), 9px);
-  letter-spacing: 0.06em;
-  color: #a9a6a0;
-  text-shadow: 0 -0.5px 0 #0008;
-}
-
 /* Keys: rendered caps with printed glyphs; they travel when pressed or engaged. */
 .deck-key,
 .deck-skey {
@@ -1167,18 +1050,13 @@ img {
 }
 /* Narrow decks: drop the small print and let the controls breathe. */
 @container (max-width: 30rem) {
-  .deck-channels .deck-lamp-name,
   .deck-brand-sub,
   .deck-label-sub,
-  .deck-rack-head,
   .deck-knob-scale text {
     display: none;
   }
   .deck-label {
     overflow: hidden;
-  }
-  .deck-rack {
-    grid-template-rows: repeat(4, 1fr);
   }
   /* The close cap is small on a phone: its touch target isn't. */
   .deck-close::before {
@@ -1356,6 +1234,87 @@ img {
 }
 .mod-plug-cap {
   fill: #2a2a2c;
+}
+/* A voice's Keys jack: press it to patch the synth's cable in there. */
+.mod-jack-hit {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.mod-jack-hit:hover {
+  box-shadow: 0 0 0 calc(0.04 * var(--u)) #ffffff55;
+}
+.mod-jack-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+/* The rack in a wrapper that only matters on a phone (where it scrolls sideways). */
+.mod-scroll {
+  display: contents;
+}
+/* The synth's Keys cable, over the whole player: drawn in the rack's units from a 1px box. */
+.keys-cable {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.keys-cable path {
+  fill: none;
+  stroke-linecap: round;
+}
+/* The synth's display: which voice the keys play, in its colour. */
+.deck-readout {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.12 * var(--u));
+  padding: 0 calc(0.25 * var(--u));
+  pointer-events: none;
+}
+.deck-readout-head,
+.deck-readout-hint {
+  font-size: clamp(7px, calc(0.2 * var(--u)), 11px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a9a6a0;
+}
+.deck-readout-hint {
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: #8d8a84;
+}
+.deck-readout-voice {
+  font-size: clamp(14px, calc(0.75 * var(--u)), 34px);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--c, #f2efe8);
+  text-shadow: 0 0 calc(0.3 * var(--u)) color-mix(in oklab, var(--c, #fff) 45%, transparent);
+}
+.deck-synth-jack {
+  position: absolute;
+}
+/* The phone's synth: room for the voice, not the hint. */
+.is-narrow .deck-readout-hint {
+  display: none;
+}
+.deck-synth-jack-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(6px, calc(0.21 * var(--u)), 11px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #bdbab3;
 }
 
 .deck-credits {

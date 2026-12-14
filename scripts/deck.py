@@ -25,7 +25,7 @@ sc.cycles.samples = 48 if PREVIEW else 384
 sc.cycles.use_denoising = True
 sc.render.film_transparent = True
 sc.view_settings.view_transform = 'AgX'
-sc.view_settings.look = 'AgX - Medium High Contrast' if False else 'None'
+sc.view_settings.look = os.environ.get('LOOK', 'AgX - Medium High Contrast')
 sc.render.image_settings.file_format = 'PNG'
 sc.render.image_settings.color_mode = 'RGBA'
 
@@ -125,6 +125,9 @@ REC = mat('rec', (0.62, 0.11, 0.05), 0.42, bevel=0.06, bump=0.02, bump_scale=400
 DIFF = mat('diffuser', (0.5, 0.45, 0.4), 0.7, bevel=0.0, trans=0.4)
 TAPE = mat('tape', (0.06, 0.035, 0.022), 0.55, bevel=0.005, rings=180)
 HUB = mat('hub', (0.7, 0.69, 0.66), 0.4, bevel=0.015)
+# Jack hardware, on the rack and the synth.
+NUT = mat('nut', (0.66, 0.66, 0.68), 0.3, metal=1.0, bevel=0.01)
+HOLE = mat('hole', (0.002, 0.002, 0.002), 0.8, bevel=0.0)
 
 # ── layout (shared with the page through layout.json) ──
 L = {
@@ -132,7 +135,6 @@ L = {
     'bay': [-7.2, -1.0, 9.4, 4.4],
     'meter': [3.0, -1.0, 4.2, 4.4],
     'keys': [-7.2, -4.2, 7.4, 2.2],
-    'lamps': [[0.9, -3.1], [1.75, -3.1], [2.6, -3.1], [3.45, -3.1]],  # clear of the knob's printed scale
     'knob': [6.0, -3.1, 0.9],
     # The close button: a small pushbutton sunk into the faceplate's top-right corner.
     'close': [7.0, 4.08, 0.36],
@@ -151,9 +153,11 @@ L['keyrects'] = [[-7.2 + 0.15 + i * (kw + kg), -4.05, kw, 1.9] for i in range(NK
 # Right: the keys. Two of them: two octaves for wide screens, one for phones.
 def synth_layout(sw, nk):
     # End cheeks (CHEEK wide) at both ends; the channel rack, then the keys, between them.
-    kx0, kx1 = -sw / 2 + CHEEK + 5.4, sw / 2 - CHEEK - 0.4
+    # At the right end, past the keys, the Keys out jack: patched up into a voice in the rack.
+    kx0, kx1 = -sw / 2 + CHEEK + 5.4, sw / 2 - CHEEK - 1.5
     dw = (kx1 - kx0) / nk
     return {'drawer': [-sw / 2, -4.3, sw, 4.3], 'rack': [-sw / 2 + CHEEK + 0.4, -3.95, 4.6, 3.6],
+            'jack': [round(sw / 2 - CHEEK - 0.75, 3), -1.15],
             'synthkeys': [[kx0 + i * dw + 0.06, -3.85, dw - 0.12, 3.25] for i in range(nk)], 'kx': [kx0, kx1]}
 CHEEK = 0.55
 SW = 24.2
@@ -162,7 +166,8 @@ L['drawer'], L['rack'], L['synthkeys'] = _s['drawer'], _s['rack'], _s['synthkeys
 KX0, KX1 = _s['kx']
 SW7 = 16.2
 _s7 = synth_layout(SW7, 7)
-L['synth7'] = {k: _s7[k] for k in ('drawer', 'rack', 'synthkeys')}
+L['synthjack'] = _s['jack']
+L['synth7'] = {k: _s7[k] for k in ('drawer', 'rack', 'synthkeys', 'jack')}
 
 def rect_c(r): return r[0] + r[2] / 2, r[1] + r[3] / 2
 
@@ -185,9 +190,6 @@ use(rrect('meter_glass', L['meter'][2] - 0.04, L['meter'][3] - 0.04, 0.1, 0.33, 
 kx, ky = rect_c(L['keys'])
 cut(body, rrect('c_keys', L['keys'][2], L['keys'][3], 0.8, 0.3, kx, ky, 0.05))
 use(rrect('keys_floor', L['keys'][2] - 0.02, L['keys'][3] - 0.02, 0.1, 0.29, kx, ky, -0.7), ALU_FLOOR)
-for i, (lx, ly) in enumerate(L['lamps']):
-    cut(body, cyl(f'c_lamp{i}', 0.15, 0.4, lx, ly, 0.05, 48))
-    use(cyl(f'lamp{i}', 0.15, 0.05, lx, ly, -0.12, 48), DIFF)
 cx_, cy_, cr = L['close']
 cut(body, cyl('c_close', cr + 0.1, 0.35, cx_, cy_, 0.05))
 use(cyl('close_floor', cr + 0.09, 0.05, cx_, cy_, -0.29), ALU_FLOOR)
@@ -309,6 +311,12 @@ def build_synth(tag, sw, lay):
     rk = lay['rack']
     cut(body, rrect('c_rack' + tag, rk[2], rk[3], 0.4, 0.3, rk[0] + rk[2] / 2, rk[1] + rk[3] / 2, 0.05))
     parts.append(use(rrect('rack_glass' + tag, rk[2] - 0.04, rk[3] - 0.04, 0.1, 0.28, rk[0] + rk[2] / 2, rk[1] + rk[3] / 2, -0.22), GLASS))
+    jx, jy = lay['jack']
+    nut = use(cyl('snut' + tag, 0.19, 0.08, jx, jy, 0.04, 32), NUT)
+    for t in range(20):
+        a = t * math.tau / 20
+        cut(nut, cyl(f'c_sknurl{tag}{t}', 0.018, 0.3, jx + math.cos(a) * 0.195, jy + math.sin(a) * 0.195, 0.1, 8))
+    parts += [nut, use(cyl('sbush' + tag, 0.13, 0.06, jx, jy, 0.09, 32), KNOB), use(cyl('sjack' + tag, 0.085, 0.03, jx, jy, 0.105, 32), HOLE)]
     # End cheeks: standing a little proud of the top, rounded like the body.
     for side in (-1, 1):
         parts.append(use(rrect(f'cheek{tag}{side}', CHEEK, 4.3, 1.8, 0.25, side * (sw / 2 - CHEEK / 2), -2.15, 0.12), CHEEKM))
@@ -325,8 +333,8 @@ for i, r in enumerate(L['synthkeys']):
 
 # ── the modular rack: a two-row case under the deck, Eurorack-style. Rails top and bottom of
 #    each row, black panels screwed across them; the page prints their legends and puts live
-#    knobs, lamps and patch cables on top. Top row: the mixer and the four voices that feed it.
-#    Bottom row: the effects in signal order, then out. ──
+#    knobs, lamps and patch cables on top. Bottom row: the four voices (the synth patched into
+#    one) and the mixer they feed. Top row: the mix through the effects in signal order, to out. ──
 RY = 0  # rendered where the deck is (each shot hides everything else), so it gets the same light
 # Black panels, matte enough not to mirror the overhead band (which would turn them case-grey).
 PANEL = mat('panel', (0.006, 0.006, 0.007), 0.62, metal=0.0, bevel=0.012, bump=0.04, bump_scale=1800)
@@ -335,8 +343,6 @@ PANEL.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_va
 # Unlit lamps: dark lenses (lit, the page glows them).
 MDIFF = mat('mdiff', (0.035, 0.035, 0.037), 0.3, bevel=0.0, trans=0.2)
 RAIL = mat('rail', (0.62, 0.62, 0.64), 0.22, metal=1.0, bevel=0.01, aniso=0.7)
-NUT = mat('nut', (0.66, 0.66, 0.68), 0.3, metal=1.0, bevel=0.01)
-HOLE = mat('hole', (0.002, 0.002, 0.002), 0.8, bevel=0.0)
 ROWS = [2.1, -2.1]  # each row's centre
 CW, CH = 16, 9.6  # the deck's size, so the two sit side by side
 WELL = [-7.6, -4.2, 15.2, 8.4]
@@ -356,8 +362,8 @@ JY = -1.3  # jacks, from a row's centre
 VOICES = ['piano', 'vibes', 'cello', 'choir']
 EFFECTS = {'tape': ['wow', 'drive'], 'tremolo': ['rate', 'depth'], 'space': ['size', 'echo']}
 ROW_MODS = [
-    [('mix', 3.6)] + [(v, 2.8) for v in VOICES],
     [('tape', 4.2), ('tremolo', 4.2), ('space', 4.2), ('out', 0)],
+    [('mix', 3.6)] + [(v, 2.8) for v in VOICES],
 ]
 # Each row's last module takes what's left, so both rows fill the well edge to edge.
 INNER = WELL[2] - 0.16
@@ -398,13 +404,13 @@ for ry, row in zip(ROWS, ROW_MODS):
             lens = use(cyl(f'mled_{mid}{n}', 0.09, 0.05, lx, RY + ly, -0.2, 32), MDIFF)
             mparts.append(lens)
             info['leds'].append([round(lx, 3), round(ly, 3)])
-        def knob(name, kx):
+        def add_knob(name, kx):
             info['knobs'][name] = [round(kx, 3), round(ry + 0.55, 3), 0.62]
         if mid == 'mix':
             # Out on the left, over the bottom row's first module; the four ins to its right, the
             # farthest voice nearest, so the cables nest. A lamp over each in.
-            knob('bed', cxm)  # the drone under it all
-            jack('out', x + 0.5, ry + JY)
+            add_knob('bed', cxm)  # the drone under it all
+            jack('out', x + 0.5, ry + 1.0)  # up to Tape, above it
             for k, v in enumerate(reversed(VOICES)):
                 jx = x + 1.25 + k * 0.7
                 jack(v, jx, ry + JY)
@@ -414,11 +420,12 @@ for ry, row in zip(ROWS, ROW_MODS):
             jack('in', cxm, ry + JY)
         elif mid in VOICES:
             led(x + w - 0.42, ry + 1.32)
-            knob(mid, cxm)
-            jack('out', cxm, ry + JY)
+            add_knob(mid, cxm)
+            jack('keys', cxm - 0.6, ry + JY)  # from the synth
+            jack('out', cxm + 0.6, ry + JY)
         else:
             led(x + w - 0.42, ry + 1.32)
-            for k, name in enumerate(EFFECTS[mid]): knob(name, cxm + (k * 2 - 1) * 0.9)
+            for k, name in enumerate(EFFECTS[mid]): add_knob(name, cxm + (k * 2 - 1) * 0.9)
             jack('in', x + 0.5, ry + JY)
             jack('out', x + w - 0.5, ry + JY)
         modl.append(info)

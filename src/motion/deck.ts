@@ -33,30 +33,89 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const KEYMAP = 'zxcvbnmasdfghj'
   const LOW = 7
   const roomy = window.matchMedia('(min-width: 1000px) and (min-aspect-ratio: 4/3)')
-  const leds = new Map<VoiceName, HTMLElement>()
-  const channelButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-channel]')]
-  dialog.querySelectorAll<HTMLElement>('[data-lamp]').forEach((li) => leds.set(li.dataset.lamp as VoiceName, li))
-  // Each voice's rows (one per synth body: wide and phone).
-  const rows = (v: VoiceName) => channelButtons.filter((b) => b.dataset.channel === v)
-  // The synth plays one voice at a time, so every loop recorded from it is one instrument.
-  const chosen = (): VoiceName[] => [
-    ...new Set(channelButtons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.channel as VoiceName)),
-  ]
-  channelButtons.forEach((b) =>
-    b.addEventListener('click', () => {
-      if (b.getAttribute('aria-pressed') === 'true') return
-      channelButtons.forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.channel === b.dataset.channel)))
+  // The synth plays one voice at a time, the one its Keys cable is patched into (so every loop
+  // recorded from it is one instrument). A voice's Keys jack in the rack re-patches it.
+  let patched: VoiceName = 'piano'
+  const chosen = (): VoiceName[] => [patched]
+  const keysJacks = [...dialog.querySelectorAll<HTMLButtonElement>('[data-keys-jack]')]
+  const readouts = [...dialog.querySelectorAll<HTMLElement>('[data-readout]')]
+  const synthJacks = [...dialog.querySelectorAll<HTMLElement>('[data-synth-jack]')]
+  const cableSvg = dialog.querySelector<SVGSVGElement>('[data-keys-cable]')
+  const cablePaths = cableSvg ? [...cableSvg.querySelectorAll<SVGPathElement>(':scope > g > path')] : []
+  const plugs = cableSvg ? [...cableSvg.querySelectorAll<SVGGElement>('.keys-plug')] : []
+  const keysPulse = dialog.querySelector<SVGPathElement>('[data-keys-pulse]')
+  const NAMES: Record<VoiceName, string> = { piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
+  // A re-patch: the plug travels from the old jack to the new one.
+  let move: { from: [number, number]; t0: number } | null = null
+  const showPatch = () => {
+    keysJacks.forEach((j) => j.setAttribute('aria-pressed', String(j.dataset.keysJack === patched)))
+    for (const r of readouts) {
+      r.textContent = NAMES[patched]
+      r.style.setProperty('--c', `var(--v-${patched})`)
+    }
+    cableSvg?.style.setProperty('--c', `var(--v-${patched})`)
+  }
+  let cableEnd: [number, number] | null = null
+  keysJacks.forEach((j) =>
+    j.addEventListener('click', () => {
+      const v = j.dataset.keysJack as VoiceName
+      if (v === patched) return
+      if (cableEnd && !still) move = { from: cableEnd, t0: performance.now() }
+      patched = v
+      showPatch()
       if (music.playing) strike(0)
     }),
   )
-  const flash: Record<VoiceName, number> = { piano: 0, vibes: 0, cello: 0, choir: 0 }
+  showPatch()
+  // Where an element's centre is, in the dialog's scrolled content.
+  const centre = (el: Element): [number, number] => {
+    const r = el.getBoundingClientRect()
+    const d = dialog.getBoundingClientRect()
+    return [r.left + r.width / 2 - d.left + dialog.scrollLeft, r.top + r.height / 2 - d.top + dialog.scrollTop]
+  }
+  const shown = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
+  // Drawn every frame while open, so it follows resizes, scrolling and the synth coming and going.
+  const drawCable = () => {
+    if (!cableSvg) return
+    const from = synthJacks.find(shown)
+    const to = keysJacks.find((j) => j.dataset.keysJack === patched)
+    const mod = dialog.querySelector('.mod')
+    if (!from || !to || !mod) {
+      cableSvg.style.display = 'none'
+      cableEnd = null
+      return
+    }
+    cableSvg.style.display = ''
+    // In the rack's units, so it's drawn just like the rack's own cables.
+    const u = mod.getBoundingClientRect().width / 17.6
+    cableSvg.setAttribute('viewBox', `0 0 ${1 / u} ${1 / u}`)
+    const [x1, y1] = centre(from).map((v) => v / u)
+    let [x2, y2] = centre(to).map((v) => v / u)
+    if (move) {
+      const k = Math.min(1, (performance.now() - move.t0) / 420)
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2
+      x2 = move.from[0] + (x2 - move.from[0]) * e
+      y2 = move.from[1] + (y2 - move.from[1]) * e
+      if (k >= 1) move = null
+    }
+    cableEnd = [x2, y2]
+    // Up from the synth, into the jack from below: a soft S.
+    const lift = Math.max(1, (y1 - y2) * 0.45)
+    const d = `M${x1.toFixed(3)} ${y1.toFixed(3)} C${x1.toFixed(3)} ${(y1 - lift).toFixed(3)} ${x2.toFixed(3)} ${(y2 + lift).toFixed(3)} ${x2.toFixed(3)} ${y2.toFixed(3)}`
+    for (const p of cablePaths) p.setAttribute('d', d)
+    plugs[0]?.setAttribute('transform', `translate(${x1.toFixed(3)} ${y1.toFixed(3)})`)
+    plugs[1]?.setAttribute('transform', `translate(${x2.toFixed(3)} ${y2.toFixed(3)})`)
+  }
+  // The phone's rack scrolls sideways: its far edge fades until you reach it.
+  const modScroll = dialog.querySelector<HTMLElement>('[data-mod-scroll]')
+  const scrollEdge = () => modScroll?.toggleAttribute('data-end', modScroll.scrollLeft + modScroll.clientWidth >= modScroll.scrollWidth - 4)
+  modScroll?.addEventListener('scroll', scrollEdge, { passive: true })
 
   const music = ensureSoundtrack()
   const orreryCanvas = dialog.querySelector<HTMLCanvasElement>('[data-orrery]')
   const orrery = orreryCanvas
     ? createOrrery(orreryCanvas, dialog.querySelector<HTMLElement>('[data-orrery-read]'), music)
     : null
-  music.onNote((voice) => (flash[voice] = 1))
 
   // One key, sounded and shown: from the drawer, the keyboard or the page.
   const rec = dialog.querySelector<HTMLButtonElement>('[data-deck-rec]')
@@ -217,6 +276,13 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const strike = (i: number) => {
     if (!music.playing) return
     music.play(i, chosen())
+    if (!still) keysPulse?.animate(
+      [
+        { strokeDashoffset: 9, opacity: 1 },
+        { strokeDashoffset: -100, opacity: 1 },
+      ],
+      { duration: 420, easing: 'cubic-bezier(.45,0,.55,1)' },
+    )
     // Recording: the note joins the take, at the moment it was played.
     if (music.recording && dialog.open) music.addLoop(i, chosen())
     // The key that plays it, if one does (the page reaches past both octaves), in either body.
@@ -310,13 +376,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     needleAt += (level - needleAt) * Math.min(1, dt * 9)
     needle?.setAttribute('transform', `rotate(${(-48 + needleAt * 96).toFixed(1)} 60 64)`)
     if (counter) counter.textContent = String(Math.floor(music.elapsed()) % 1000).padStart(3, '0')
-    const mix = music.mix()
-    for (const [voice, li] of leds) {
-      flash[voice] *= Math.pow(0.04, dt)
-      li.style.setProperty('--on', Math.min(1, mix[voice] * 0.55 + flash[voice] * 0.6).toFixed(3))
-      for (const row of rows(voice)) row.style.setProperty('--hit', Math.min(1, flash[voice]).toFixed(3))
-    }
     orrery?.draw(dt)
+    drawCable()
     rackFrame(dt, level)
     raf = requestAnimationFrame(frame)
   }
@@ -327,6 +388,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     pictures()
     if (!dialog.open) dialog.showModal()
     setSynth(synthChosen ?? roomy.matches)
+    scrollEdge()
     last = 0
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(frame)
