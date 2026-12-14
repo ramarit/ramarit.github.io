@@ -105,6 +105,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // The modular rack. Every knob is one of the engine's controls (0..1, 0.5 as tuned): drag up
   // and down, the wheel, or arrow keys; a double-click puts it back.
   const WORDS: Record<Control, [string, string]> = {
+    bed: ['Quieter', 'Louder'],
     wow: ['Steady', 'Wobbly'],
     drive: ['Clean', 'Driven'],
     rate: ['Slow', 'Fast'],
@@ -133,7 +134,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       el.setAttribute('aria-valuenow', String(Math.round(v * 100)))
       el.setAttribute(
         'aria-valuetext',
-        Math.abs(v - 0.5) < 0.01 ? 'As tuned' : v < 0.01 && VOICES.includes(name as VoiceName) ? 'Off' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`,
+        Math.abs(v - 0.5) < 0.01 ? 'As tuned' : v < 0.01 && (name === 'bed' || VOICES.includes(name as VoiceName)) ? 'Off' : `${v < 0.5 ? lo : hi}, ${Math.round(Math.abs(v - 0.5) * 200)}%`,
       )
     }
     const set = (v: number) => {

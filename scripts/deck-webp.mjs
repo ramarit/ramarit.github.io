@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { existsSync } from 'node:fs'
 const [src, dst] = process.argv.slice(2)
 // Converts whichever sprites were rendered (a partial render, ONLY=..., leaves the rest alone).
-for (const n of ['deck', 'drawer', 'drawer7', 'key', 'keyrec', 'synthkey', 'knob', 'reel', 'modular', 'mknob']) {
+for (const n of ['deck', 'drawer', 'drawer7', 'key', 'keyrec', 'synthkey', 'synthkeyroot', 'knob', 'reel', 'modular', 'mknob']) {
   if (!existsSync(`${src}/${n}.png`)) continue
   const img = sharp(`${src}/${n}.png`)
   const { width } = await img.metadata()

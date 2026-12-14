@@ -409,7 +409,7 @@ img {
 }
 .deck[open] {
   display: grid;
-  grid-template-areas: 'main' 'synth' 'loops';
+  grid-template-areas: 'main' 'synth' 'loops' 'credits';
   gap: 1.5rem 2.5rem;
   justify-items: center;
 }
@@ -447,38 +447,38 @@ img {
   width: min(22rem, calc(100vw - 1.5rem));
 }
 /* Wide screens: the loops sit beside the deck. Otherwise below it, and the lightbox scrolls. */
-/* Wide screens use the width: the deck and its rack side by side with the synth docked under
-   them, and the loops in a column of their own. The synth's room is kept whether it's out or not,
-   so nothing moves when it comes and goes, and nothing scrolls. */
+/* Wide screens use the width: the deck and its rack side by side (renders of one size), the synth
+   docked under them at exactly their combined width, the credits under that, and the loops in a
+   column of their own. One visible gap (--gap) between the hardware, measured between bodies:
+   each render's frame carries a transparent margin of 0.8 units, taken back here. The synth's
+   room is kept whether it's out or not, so nothing moves when it comes and goes. */
 @media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
   .deck {
-    --loops-w: min(22rem, 22vw, calc(100dvh - 17rem));
-    /* The deck and the rack share a width: what's left beside the loops, or what the height
-       allows: the deck (0.64 as tall as wide) and the credits, over the synth (as wide as the two
-       together, and 5.9 / 24.8 as tall). */
-    --deck-w: min(40rem, calc((100vw - 8rem - var(--loops-w)) / 2), calc((100dvh - 9.5rem) / 1.12));
+    --gap: 1.75rem;
+    --loops-w: min(20rem, 18vw, calc(100dvh - 17rem));
+    /* The deck's frame width: what's left beside the loops, or what the height allows. */
+    --deck-w: min(44rem, calc((100vw - 6.5rem - var(--loops-w)) * 0.508), calc(100dvh - 9.5rem));
+    --du: calc(var(--deck-w) / 17.6);
+    /* The synth's unit: its body (24.2) spans both bodies and the gap between them. */
+    --su: calc((32 * var(--du) + var(--gap)) / 24.2);
   }
   .deck[open] {
     grid-template-columns: auto auto;
-    grid-template-areas: 'main loops' 'synth loops';
+    grid-template-areas: 'main loops' 'synth loops' 'credits loops';
     align-items: center;
   }
   .deck-main {
     display: grid;
     grid-template-columns: var(--deck-w) var(--deck-w);
-    column-gap: 2rem;
-    align-items: center;
-    width: calc(var(--deck-w) * 2 + 2rem);
+    width: calc(var(--deck-w) * 2 + var(--gap) - 1.6 * var(--du));
   }
   .deck .deck-device {
-    --u: calc(var(--deck-w) / var(--fw));
+    --u: var(--du);
   }
   .deck .mod {
-    --u: calc(var(--deck-w) / 17.6);
-    margin-top: 0;
-  }
-  .deck-credits {
-    grid-column: 1 / -1;
+    --u: var(--du);
+    width: var(--deck-w);
+    margin: 0 0 0 calc(var(--gap) - 1.6 * var(--du));
   }
   .deck-loops {
     width: var(--loops-w);
@@ -613,9 +613,11 @@ img {
   animation: synth-in 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
-  /* As wide as the deck and the rack together. */
+  /* Its body as wide as the deck's and the rack's together, the same gap above it. */
   .deck-synth-unit {
-    width: calc(var(--deck-w) * 2 + 2rem);
+    width: calc(25.8 * var(--su));
+    justify-self: center;
+    margin-top: calc(var(--gap) - 1.5rem - 0.8 * var(--du) - 0.8 * var(--su));
   }
   .deck:not(.is-synth) .deck-synth-unit {
     display: block;
@@ -684,11 +686,11 @@ img {
   margin: 0;
   font-size: clamp(8px, calc(0.3 * var(--u)), 12px);
   letter-spacing: 0.08em;
-  color: #c9c6bf;
+  color: #ecebe6;
   text-shadow: 0 -0.5px 0 #0008;
 }
 .deck-brand-sub {
-  color: #8d8a84;
+  color: #b9b6af;
 }
 .deck-close {
   /* Over the cap rendered into the faceplate: the x is printed on it; a press shades the cap. */
@@ -877,7 +879,7 @@ img {
   font-size: 0.72em;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #d4ff3a90;
+  color: #a9a6a0;
 }
 .deck-record {
   display: flex;
@@ -923,10 +925,10 @@ img {
   align-items: center;
   gap: 0.6em;
   padding: 0 calc(0.12 * var(--u));
-  border: 1px solid #d4ff3a22;
+  border: 1px solid #ffffff16;
   border-radius: calc(0.08 * var(--u));
-  background: #d4ff3a08;
-  color: #d4ff3a90;
+  background: #ffffff05;
+  color: #a9a6a0;
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -936,13 +938,13 @@ img {
     color 0.15s;
 }
 .deck-row:hover {
-  border-color: #d4ff3a55;
-  color: #f1ffc2;
+  border-color: #ffffff40;
+  color: #e9e6df;
 }
 .deck-row[aria-pressed='true'] {
-  border-color: #d4ff3a88;
-  background: #d4ff3a26;
-  color: #f1ffc2;
+  border-color: color-mix(in oklab, var(--c) 55%, transparent);
+  background: color-mix(in oklab, var(--c) 12%, transparent);
+  color: #f2efe8;
 }
 .deck-row:focus-visible {
   outline: 2px solid var(--accent);
@@ -959,14 +961,14 @@ img {
 .deck-row-meter {
   height: 0.35em;
   border-radius: 99px;
-  background: #d4ff3a1c;
+  background: #ffffff12;
   overflow: hidden;
 }
 .deck-row-meter > span {
   display: block;
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, #d4ff3a, #ff5d3a);
+  background: var(--c);
   transform: scaleX(var(--hit));
   transform-origin: left;
 }
@@ -976,15 +978,15 @@ img {
   width: 0.9em;
   height: 0.9em;
   border-radius: 0.2em;
-  border: 1px solid #d4ff3a66;
+  border: 1px solid #ffffff40;
   transition:
     background-color 0.15s,
     box-shadow 0.15s;
 }
 .deck-row[aria-pressed='true'] .deck-row-switch {
-  border-color: var(--accent);
-  background: var(--accent);
-  box-shadow: 0 0 0.6em #d4ff3a88;
+  border-color: var(--c);
+  background: var(--c);
+  box-shadow: 0 0 0.6em color-mix(in oklab, var(--c) 55%, transparent);
 }
 .deck-channels .deck-lamp-name {
   position: absolute;
@@ -1236,7 +1238,7 @@ img {
   align-items: center;
   justify-content: center;
   margin: 0;
-  font-size: calc(0.26 * var(--u));
+  font-size: calc(0.3 * var(--u));
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #e9e6df;
@@ -1247,10 +1249,10 @@ img {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(0.19 * var(--u));
+  font-size: calc(0.21 * var(--u));
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #a9a6a0;
+  color: #bdbab3;
   pointer-events: none;
 }
 /* Lamps: the render's diffusers, lit from behind. */
@@ -1287,11 +1289,11 @@ img {
   position: absolute;
   left: 50%;
   top: 14%;
-  width: calc(0.05 * var(--u));
-  height: 24%;
+  width: calc(0.07 * var(--u));
+  height: 30%;
   transform: translateX(-50%);
   border-radius: 1px;
-  background: #1b1b1d;
+  background: #121213;
 }
 .mod-knob:focus-visible {
   outline: 2px solid var(--accent);
@@ -1323,6 +1325,12 @@ img {
   stroke: color-mix(in oklab, var(--c) 78%, #000);
   stroke-width: 0.15;
 }
+.mod-cable-hi {
+  stroke: color-mix(in oklab, var(--c) 45%, #fff);
+  stroke-width: 0.035;
+  opacity: 0.55;
+  transform: translate(-0.02px, -0.035px);
+}
 .mod-cable-pulse {
   stroke: color-mix(in oklab, var(--c) 40%, #fff);
   stroke-width: 0.09;
@@ -1330,19 +1338,29 @@ img {
   stroke-dashoffset: 9;
   opacity: 0;
 }
+/* Plugs, from above: a shadow, the coloured boot, its metal ring and the sleeve's end. */
+.mod-plug-shade {
+  fill: #000;
+  opacity: 0.5;
+  filter: blur(0.05px);
+}
 .mod-plug {
-  fill: color-mix(in oklab, var(--c) 70%, #000);
-  stroke: #000a;
+  fill: color-mix(in oklab, var(--c) 72%, #000);
+  stroke: color-mix(in oklab, var(--c) 40%, #000);
   stroke-width: 0.03;
 }
 .mod-plug-ring {
-  fill: none;
-  stroke: #d9d7d2;
-  stroke-width: 0.05;
+  fill: #b9b6af;
+  stroke: #0008;
+  stroke-width: 0.02;
+}
+.mod-plug-cap {
+  fill: #2a2a2c;
 }
 
 .deck-credits {
-  margin: 0.9rem auto 0;
+  grid-area: credits;
+  margin: 0;
   padding: 0 0.5rem;
   font-size: 0.66rem;
   text-wrap: balance;

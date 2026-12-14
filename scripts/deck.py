@@ -112,6 +112,11 @@ WINDOW = mat('window', (0.004, 0.004, 0.005), 0.6, bevel=0.01)
 PAPER = mat('paper', (0.42, 0.405, 0.375), 0.85, bevel=0.005, bump=0.08, bump_scale=200)
 GLASS = mat('glass', (0.003, 0.003, 0.004), 0.04, bevel=0.01, coat=1.0)
 KEY = mat('key', (0.62, 0.615, 0.6), 0.48, bevel=0.06, bump=0.02, bump_scale=400)
+# The synth's keys: satin caps, and the two Ds (each octave's root) a warmer ivory.
+SKEY = mat('skey', (0.64, 0.635, 0.62), 0.36, bevel=0.03, bump=0.015, bump_scale=400, coat=0.25)
+SKEY_ROOT = mat('skey_root', (0.7, 0.64, 0.52), 0.36, bevel=0.03, bump=0.015, bump_scale=400, coat=0.25)
+# The synth's end cheeks: darker anodising, a little glossier than the body.
+CHEEKM = mat('cheek', (0.03, 0.031, 0.034), 0.3, metal=1.0, bevel=0.03, bump=0.08, bump_scale=2600)
 KNOB = mat('knob', (0.55, 0.56, 0.58), 0.26, metal=1.0, bevel=0.04, rings=60)
 # The volume knob's top is spun: anisotropic round its own centre (its origin is moved there).
 KNOB_SPUN = mat('knob_spun', (0.6, 0.61, 0.63), 0.24, metal=1.0, bevel=0.03, aniso=0.85)
@@ -145,15 +150,17 @@ L['keyrects'] = [[-7.2 + 0.15 + i * (kw + kg), -4.05, kw, 1.9] for i in range(NK
 # The synth, in its own frame (top at y=0). Left: a backlit channel rack (one row per voice).
 # Right: the keys. Two of them: two octaves for wide screens, one for phones.
 def synth_layout(sw, nk):
-    kx0, kx1 = -sw / 2 + 5.5, sw / 2 - 0.5
+    # End cheeks (CHEEK wide) at both ends; the channel rack, then the keys, between them.
+    kx0, kx1 = -sw / 2 + CHEEK + 5.4, sw / 2 - CHEEK - 0.4
     dw = (kx1 - kx0) / nk
-    return {'drawer': [-sw / 2, -4.3, sw, 4.3], 'rack': [-sw / 2 + 0.5, -3.95, 4.6, 3.6],
+    return {'drawer': [-sw / 2, -4.3, sw, 4.3], 'rack': [-sw / 2 + CHEEK + 0.4, -3.95, 4.6, 3.6],
             'synthkeys': [[kx0 + i * dw + 0.06, -3.85, dw - 0.12, 3.25] for i in range(nk)], 'kx': [kx0, kx1]}
-SW = 23.2
+CHEEK = 0.55
+SW = 24.2
 _s = synth_layout(SW, 14)
 L['drawer'], L['rack'], L['synthkeys'] = _s['drawer'], _s['rack'], _s['synthkeys']
 KX0, KX1 = _s['kx']
-SW7 = 15.2
+SW7 = 16.2
 _s7 = synth_layout(SW7, 7)
 L['synth7'] = {k: _s7[k] for k in ('drawer', 'rack', 'synthkeys')}
 
@@ -282,39 +289,56 @@ if os.path.exists(MARK_SVG):
         m = cutter.modifiers.new('h', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = ob; ob.hide_render = True; ob.hide_viewport = True
     cut(body, cutter)
 
-# drawer (offset far away so it never shares a frame with the deck)
-DY = -30
-drawer = use(rrect('drawer', SW, 4.3, 1.6, 0.6, 0, DY - 2.15), ALU)
-kwx = (KX1 - KX0) + 0.3
-cut(drawer, rrect('c_dkeys', kwx, 3.7, 0.8, 0.28, (KX0 + KX1) / 2, DY - 2.2, 0.05))
-use(rrect('dkeys_floor', kwx - 0.02, 3.68, 0.1, 0.27, (KX0 + KX1) / 2, DY - 2.2, -0.7), ALU_FLOOR)
-rk = L['rack']
-cut(drawer, rrect('c_rack', rk[2], rk[3], 0.4, 0.3, rk[0] + rk[2] / 2, DY + rk[1] + rk[3] / 2, 0.05))
-use(rrect('rack_glass', rk[2] - 0.04, rk[3] - 0.04, 0.1, 0.28, rk[0] + rk[2] / 2, DY + rk[1] + rk[3] / 2, -0.22), GLASS)
-# The one-octave synth, for phones (the keys are the same sprite).
-DY7 = -45
-drawer7 = use(rrect('drawer7', SW7, 4.3, 1.6, 0.6, 0, DY7 - 2.15), ALU)
-k0, k1 = _s7['kx']
-cut(drawer7, rrect('c_dkeys7', k1 - k0 + 0.3, 3.7, 0.8, 0.28, (k0 + k1) / 2, DY7 - 2.2, 0.05))
-use(rrect('dkeys_floor7', k1 - k0 + 0.28, 3.68, 0.1, 0.27, (k0 + k1) / 2, DY7 - 2.2, -0.7), ALU_FLOOR)
-rk7 = _s7['rack']
-cut(drawer7, rrect('c_rack7', rk7[2], rk7[3], 0.4, 0.3, rk7[0] + rk7[2] / 2, DY7 + rk7[1] + rk7[3] / 2, 0.05))
-use(rrect('rack_glass7', rk7[2] - 0.04, rk7[3] - 0.04, 0.1, 0.28, rk7[0] + rk7[2] / 2, DY7 + rk7[1] + rk7[3] / 2, -0.22), GLASS)
+# The synth, built where the deck is (each shot hides everything else), so it gets the same
+# light. One body per layout: two octaves for wide screens, one for phones.
+def cap_top(ob, off):
+    # Rounds a key's top edge, so its cap catches the light like a moulded key.
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+    zt = max(v.co.z for v in bm.verts)
+    top = [e for e in bm.edges if all(abs(v.co.z - zt) < 1e-4 for v in e.verts) and len(e.link_faces) == 2
+           and any(f.normal.z > 0.99 for f in e.link_faces) and any(abs(f.normal.z) < 0.5 for f in e.link_faces)]
+    bmesh.ops.bevel(bm, geom=top, offset=off, segments=5, profile=0.5, affect='EDGES', clamp_overlap=True)
+    for f in bm.faces: f.smooth = f.normal.z < 0.99
+    bm.to_mesh(ob.data); bm.free()
+def build_synth(tag, sw, lay):
+    body = use(rrect('drawer' + tag, sw, 4.3, 1.6, 0.6, 0, -2.15), ALU)
+    parts = [body]
+    k0, k1 = lay['kx']
+    cut(body, rrect('c_dkeys' + tag, k1 - k0 + 0.3, 3.7, 0.8, 0.28, (k0 + k1) / 2, -2.2, 0.05))
+    parts.append(use(rrect('dkeys_floor' + tag, k1 - k0 + 0.28, 3.68, 0.1, 0.27, (k0 + k1) / 2, -2.2, -0.7), ALU_FLOOR))
+    rk = lay['rack']
+    cut(body, rrect('c_rack' + tag, rk[2], rk[3], 0.4, 0.3, rk[0] + rk[2] / 2, rk[1] + rk[3] / 2, 0.05))
+    parts.append(use(rrect('rack_glass' + tag, rk[2] - 0.04, rk[3] - 0.04, 0.1, 0.28, rk[0] + rk[2] / 2, rk[1] + rk[3] / 2, -0.22), GLASS))
+    # End cheeks: standing a little proud of the top, rounded like the body.
+    for side in (-1, 1):
+        parts.append(use(rrect(f'cheek{tag}{side}', CHEEK, 4.3, 1.8, 0.25, side * (sw / 2 - CHEEK / 2), -2.15, 0.12), CHEEKM))
+    return parts
+synth_parts = build_synth('', SW, _s)
+synth7_parts = build_synth('7', SW7, _s7)
+drawer, drawer7 = synth_parts[0], synth7_parts[0]
+DY = 0
 skeys = []
 for i, r in enumerate(L['synthkeys']):
-    k = use(rrect(f'skey{i}', r[2], r[3], 0.6, 0.18, rect_c(r)[0], DY + rect_c(r)[1] + 0.0, 0.12), KEY); skeys.append(k)
+    k = use(rrect(f'skey{i}', r[2], r[3], 0.6, 0.16, rect_c(r)[0], rect_c(r)[1], 0.12), SKEY)
+    cap_top(k, 0.09)
+    skeys.append(k)
 
 # ── the modular rack: a two-row case under the deck, Eurorack-style. Rails top and bottom of
 #    each row, black panels screwed across them; the page prints their legends and puts live
 #    knobs, lamps and patch cables on top. Top row: the mixer and the four voices that feed it.
 #    Bottom row: the effects in signal order, then out. ──
 RY = 0  # rendered where the deck is (each shot hides everything else), so it gets the same light
-PANEL = mat('panel', (0.012, 0.012, 0.013), 0.4, metal=0.15, bevel=0.012, bump=0.03, bump_scale=1800)
+# Black panels, matte enough not to mirror the overhead band (which would turn them case-grey).
+PANEL = mat('panel', (0.006, 0.006, 0.007), 0.62, metal=0.0, bevel=0.012, bump=0.04, bump_scale=1800)
+# ...and a low specular: even matte, a full 4% reflection of the big overhead lights reads grey.
+PANEL.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0.12
+# Unlit lamps: dark lenses (lit, the page glows them).
+MDIFF = mat('mdiff', (0.035, 0.035, 0.037), 0.3, bevel=0.0, trans=0.2)
 RAIL = mat('rail', (0.62, 0.62, 0.64), 0.22, metal=1.0, bevel=0.01, aniso=0.7)
 NUT = mat('nut', (0.66, 0.66, 0.68), 0.3, metal=1.0, bevel=0.01)
 HOLE = mat('hole', (0.002, 0.002, 0.002), 0.8, bevel=0.0)
 ROWS = [2.1, -2.1]  # each row's centre
-CW, CH = 16, 8.8
+CW, CH = 16, 9.6  # the deck's size, so the two sit side by side
 WELL = [-7.6, -4.2, 15.2, 8.4]
 case = use(rrect('mcase', CW, CH, 1.4, 0.7, 0, RY), ALU)
 cut(case, rrect('c_mwell', WELL[2], WELL[3], 0.9, 0.25, 0, RY, 0.05))
@@ -324,20 +348,22 @@ for ry in ROWS:
     for sy in (ry - 1.79, ry + 1.79):
         rail = use(rrect(f'mrail{sy}', WELL[2] - 0.04, 0.36, 0.12, 0.02, 0, RY + sy, -0.3), RAIL)
         mparts.append(rail)
-        hp = 0.508
-        for k in range(int((WELL[2] - 0.6) / hp) + 1):
-            x = WELL[0] + 0.3 + k * hp
-            h = use(cyl(f'mhole{sy}_{k}', 0.055, 0.02, x, RY + sy, -0.29, 16), HOLE)
-            mparts.append(h)
 PH = 3.92
-GAP = 0.06
+GAP = 0.04
+import random
+random.seed(7)
 JY = -1.3  # jacks, from a row's centre
 VOICES = ['piano', 'vibes', 'cello', 'choir']
 EFFECTS = {'tape': ['wow', 'drive'], 'tremolo': ['rate', 'depth'], 'space': ['size', 'echo']}
 ROW_MODS = [
     [('mix', 3.6)] + [(v, 2.8) for v in VOICES],
-    [('tape', 4.2), ('tremolo', 4.2), ('space', 4.2), ('out', 2.2)],
+    [('tape', 4.2), ('tremolo', 4.2), ('space', 4.2), ('out', 0)],
 ]
+# Each row's last module takes what's left, so both rows fill the well edge to edge.
+INNER = WELL[2] - 0.16
+for row in ROW_MODS:
+    rest = INNER - sum(w for _, w in row[:-1]) - GAP * (len(row) - 1)
+    row[-1] = (row[-1][0], round(rest, 3))
 modl = []
 for ry, row in zip(ROWS, ROW_MODS):
     x = WELL[0] + 0.08
@@ -350,18 +376,26 @@ for ry, row in zip(ROWS, ROW_MODS):
         for i, sxx in enumerate(sx):
             for sy in (ry - 1.74, ry + 1.74):
                 hd = use(cyl(f'mscrew_{mid}{i}{sy}', 0.1, 0.05, sxx, RY + sy, -0.09, 32), NUT)
-                sl = use(rrect(f'mslot_{mid}{i}{sy}', 0.13, 0.025, 0.03, 0, sxx, RY + sy, -0.075), HOLE)
+                # Driven home by hand: each slot ends up at its own angle.
+                sl = use(rrect(f'mslot_{mid}{i}{sy}', 0.13, 0.025, 0.03, 0, 0, 0, -0.075), HOLE)
+                sl.location = (sxx, RY + sy, 0)
+                sl.rotation_euler.z = random.uniform(0, math.pi)
                 mparts += [hd, sl]
         info = {'id': mid, 'rect': [round(x, 3), round(ry - PH / 2, 3), w, PH], 'jacks': {}, 'leds': [], 'knobs': {}}
         def jack(name, jx, jy):
-            nut = use(cyl(f'mnut_{mid}{name}', 0.2, 0.08, jx, RY + jy, -0.07, 6), NUT)
-            hole = use(cyl(f'mjack_{mid}{name}', 0.115, 0.03, jx, RY + jy, -0.06, 32), HOLE)
-            mparts.extend([nut, hole])
+            # A round knurled nut, the jack's bushing standing through it, the socket sunk inside.
+            nut = use(cyl(f'mnut_{mid}{name}', 0.19, 0.08, jx, RY + jy, -0.07, 32), NUT)
+            for t in range(20):
+                a = t * math.tau / 20
+                cut(nut, cyl(f'c_knurl_{mid}{name}{t}', 0.018, 0.3, jx + math.cos(a) * 0.195, RY + jy + math.sin(a) * 0.195, 0.0, 8))
+            bush = use(cyl(f'mbush_{mid}{name}', 0.13, 0.06, jx, RY + jy, -0.02, 32), KNOB)
+            hole = use(cyl(f'mjack_{mid}{name}', 0.085, 0.03, jx, RY + jy, -0.005, 32), HOLE)
+            mparts.extend([nut, bush, hole])
             info['jacks'][name] = [round(jx, 3), round(jy, 3)]
         def led(lx, ly):
             n = len(info['leds'])
             cut(pnl, cyl(f'c_mled_{mid}{n}', 0.09, 0.4, lx, RY + ly, 0.0, 32))
-            lens = use(cyl(f'mled_{mid}{n}', 0.09, 0.05, lx, RY + ly, -0.2, 32), DIFF)
+            lens = use(cyl(f'mled_{mid}{n}', 0.09, 0.05, lx, RY + ly, -0.2, 32), MDIFF)
             mparts.append(lens)
             info['leds'].append([round(lx, 3), round(ly, 3)])
         def knob(name, kx):
@@ -369,6 +403,7 @@ for ry, row in zip(ROWS, ROW_MODS):
         if mid == 'mix':
             # Out on the left, over the bottom row's first module; the four ins to its right, the
             # farthest voice nearest, so the cables nest. A lamp over each in.
+            knob('bed', cxm)  # the drone under it all
             jack('out', x + 0.5, ry + JY)
             for k, v in enumerate(reversed(VOICES)):
                 jx = x + 1.25 + k * 0.7
@@ -442,13 +477,12 @@ def shoot(name, cx, cy, w, h, show, shadow=True):
     sc.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
 
-deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + [knob, drawer, drawer7, sc.objects['rack_glass7'], floor, mknob, mskirt]
+deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + synth_parts + synth7_parts + [knob, floor, mknob, mskirt]
               and not o.name.startswith(('c_', 'dkeys'))]
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
-dparts = [drawer, sc.objects['dkeys_floor'], sc.objects['rack_glass']]
-shoot('drawer', 0, DY - 2.15, SW + 2 * M, 4.3 + 2 * M, dparts, shadow=False)
-shoot('drawer7', 0, DY7 - 2.15, SW7 + 2 * M, 4.3 + 2 * M, [drawer7, sc.objects['dkeys_floor7'], sc.objects['rack_glass7']], shadow=False)
+shoot('drawer', 0, -2.15, SW + 2 * M, 4.3 + 2 * M, synth_parts, shadow=False)
+shoot('drawer7', 0, -2.15, SW7 + 2 * M, 4.3 + 2 * M, synth7_parts, shadow=False)
 rx, ry, rr = L['reels'][0]
 # Just the hub: the tape wound on it is drawn live, so the spools can fill and empty as it plays.
 shoot('reel', rx, ry, 0.8, 0.8, [o for o in reels if o.name == 'hub0' or o.name.startswith('tooth0')], shadow=False)
@@ -458,7 +492,9 @@ use(keys[0], REC)
 shoot('keyrec', *rect_c(r), r[2] + 0.3, r[3] + 0.3, [keys[0]], shadow=False)
 use(keys[0], KEY)
 r = L['synthkeys'][0]
-shoot('synthkey', rect_c(r)[0], DY + rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
+shoot('synthkey', rect_c(r)[0], rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
+use(skeys[0], SKEY_ROOT)
+shoot('synthkeyroot', rect_c(r)[0], rect_c(r)[1], r[2] + 0.3, r[3] + 0.3, [skeys[0]], shadow=False)
 shoot('knob', kx_, ky_, kr * 2 + 0.3, kr * 2 + 0.3, [knob], shadow=False)
 shoot('modular', 0, RY, CW + 2 * M, CH + 2 * M, mparts, shadow=False)
 shoot('mknob', 0, RY, MK * 2 + 0.3, MK * 2 + 0.3, [mknob, mskirt], shadow=False)

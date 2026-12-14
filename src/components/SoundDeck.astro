@@ -36,8 +36,8 @@ const dtop = M
 // Two bodies: two octaves on wide screens, the old octave alone on phones (its keys are 7..13,
 // the same keys as the wide one's upper half).
 const SYNTHS = [
-  { id: 'wide', lay: { drawer: L.drawer, rack: L.rack, synthkeys: L.synthkeys }, img: '/deck/drawer.webp', w: 2976, h: 708, first: 0 },
-  { id: 'narrow', lay: L.synth7, img: '/deck/drawer7.webp', w: 2688, h: 944, first: 7 },
+  { id: 'wide', lay: { drawer: L.drawer, rack: L.rack, synthkeys: L.synthkeys }, img: '/deck/drawer.webp', w: 3096, h: 708, first: 0 },
+  { id: 'narrow', lay: L.synth7, img: '/deck/drawer7.webp', w: 2848, h: 944, first: 7 },
 ]
 // Two octaves of D Lydian: the low one (new) on Z–M, the old one above it, still on A–J.
 const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯', 'D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
@@ -52,6 +52,7 @@ const mcircle = ([x, y, r]: R) => mat([x - r, y - r, r * 2, r * 2])
 const voices = ['piano', 'vibes', 'cello', 'choir']
 const NAME: Record<string, string> = { mix: 'Mix', tape: 'Tape', tremolo: 'Tremolo', space: 'Space', out: 'Out', piano: 'Piano', vibes: 'Vibes', cello: 'Cello', choir: 'Choir' }
 const KNOB: Record<string, [string, string]> = {
+  bed: ['Bed', 'The drone under it all'],
   wow: ['Wow', 'Tape: wow and flutter'],
   drive: ['Drive', 'Tape: drive and hiss'],
   rate: ['Rate', 'Tremolo rate, on the vibes'],
@@ -83,7 +84,7 @@ const cable = (a: string, aj: string, b: string, bj: string, color: string, data
   const d =
     dx < 0.5
       ? `M${f(x1)} ${f(y1)} C${f(x1 - 0.32)} ${f(y1 + (y2 - y1) * 0.35)} ${f(x2 - 0.32)} ${f(y2 - (y2 - y1) * 0.35)} ${f(x2)} ${f(y2)}`
-      : `M${f(x1)} ${f(y1)} C${f(x1)} ${f(y1 + 0.3 + dx * 0.07)} ${f(x2)} ${f(y2 + 0.3 + dx * 0.07)} ${f(x2)} ${f(y2)}`
+      : `M${f(x1)} ${f(y1)} C${f(x1)} ${f(y1 + 0.35 + dx * 0.085)} ${f(x2)} ${f(y2 + 0.35 + dx * 0.085)} ${f(x2)} ${f(y2)}`
   return { color, a: [x1, y1], b: [x2, y2], d, data }
 }
 const CHAIN = '#ff7a66'
@@ -212,7 +213,7 @@ const CABLES = [
     <!-- The modular rack: the voices into the mixer, the mix through the effects to Out. Every
          knob is live; the lamps show what each module is doing; the cables carry a pulse per note. -->
     <div class="mod" style={`--mh:${MH}`} role="group" aria-label="Modular rack">
-      <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="1664" decoding="async" />
+      <img class="deck-img" data-src="/deck/modular.webp" alt="" width="2816" height="1792" decoding="async" />
       {
         mods.map((m) => {
           const [x, y, w, h] = m.rect
@@ -247,11 +248,14 @@ const CABLES = [
             <g style={`--c:${c.color}`}>
               <path class="mod-cable-shade" d={c.d} />
               <path class="mod-cable" d={c.d} />
+              <path class="mod-cable-hi" d={c.d} />
               <path class="mod-cable-pulse" {...c.data} d={c.d} pathLength="100" />
               {[c.a, c.b].map(([px, py]) => (
                 <>
-                  <circle class="mod-plug" cx={px} cy={py} r="0.2" />
+                  <circle class="mod-plug-shade" cx={px + 0.06} cy={py + 0.1} r="0.24" />
+                  <circle class="mod-plug" cx={px} cy={py} r="0.22" />
                   <circle class="mod-plug-ring" cx={px} cy={py} r="0.12" />
+                  <circle class="mod-plug-cap" cx={px} cy={py} r="0.07" />
                 </>
               ))}
             </g>
@@ -259,13 +263,6 @@ const CABLES = [
         }
       </svg>
     </div>
-    <!-- Credit for the recorded instruments (required by Salamander's CC BY licence). -->
-    <p class="deck-credits">
-      <span>Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
-      Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
-      <span>Cello: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
-      Versilian Studios (CC0)</span>
-    </p>
   </div>
 
   <!-- The synth, a unit of its own: seven keys, and which voice they play. -->
@@ -282,7 +279,7 @@ const CABLES = [
               <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
               {
                 channels.map((name, i) => (
-                  <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
+                  <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'} style={`--c:var(--v-${name.toLowerCase()})`}>
                     <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
                     <span class="deck-row-name">{name}</span>
                     <span class="deck-row-meter" aria-hidden="true"><span /></span>
@@ -297,7 +294,7 @@ const CABLES = [
                   const i = first + k
                   return (
                     <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}${i < 7 ? ', low' : ''}`}>
-                      <img data-src="/deck/synthkey.webp" alt="" />
+                      <img data-src={i % 7 === 0 ? '/deck/synthkeyroot.webp' : '/deck/synthkey.webp'} alt="" />
                       <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
                       <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
                     </button>
@@ -310,6 +307,14 @@ const CABLES = [
       })
     }
   </section>
+
+  <!-- Credit for the recorded instruments (required by Salamander's CC BY licence). -->
+  <p class="deck-credits">
+    <span>Piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a>,
+    Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
+    <span>Cello: <a href="https://vis.versilstudios.com/vsco-community.html" target="_blank" rel="noopener">VSCO 2 CE</a>,
+    Versilian Studios (CC0)</span>
+  </p>
 
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
        loop's period; the note sounds as it crosses the top. -->

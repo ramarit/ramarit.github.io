@@ -62,7 +62,7 @@ export interface Soundtrack {
 }
 
 export type VoiceName = 'piano' | 'vibes' | 'cello' | 'choir'
-export type Control = 'wow' | 'drive' | 'rate' | 'depth' | 'size' | 'echo' | VoiceName
+export type Control = 'bed' | 'wow' | 'drive' | 'rate' | 'depth' | 'size' | 'echo' | VoiceName
 export interface LoopView {
   voice: VoiceName
   note: string
@@ -152,6 +152,7 @@ const VOICE_TRIM: Record<VoiceName, number> = { piano: 1, vibes: 0.85, cello: 0.
 const VOICES: VoiceName[] = ['piano', 'vibes', 'cello', 'choir']
 // Every knob on the rack starts as tuned.
 const CONTROLS: Record<Control, number> = {
+  bed: 0.5,
   wow: 0.5,
   drive: 0.5,
   rate: 0.5,
@@ -579,6 +580,7 @@ export function createSoundtrack(): Soundtrack {
     drive?: GainNode
     makeup?: GainNode
     hiss?: GainNode
+    bed?: GainNode
   } = { wobble: [] }
   function applyControls(): void {
     if (!ctx) return
@@ -601,6 +603,8 @@ export function createSoundtrack(): Soundtrack {
     to(dials.drive?.gain, drive)
     to(dials.makeup?.gain, Math.sqrt(0.9 / drive))
     to(dials.hiss?.gain, dial(controls.drive, 0, 0.006, 0.018))
+    // The bed: the drone under it all, from silent to a clear pad.
+    to(dials.bed?.gain, dial(controls.bed, 0, 0.007, 0.03))
     motor.rate = controls.rate
     motor.depth = controls.depth
     // Each voice's level: off, as tuned, nearly twice as loud.
@@ -782,6 +786,7 @@ export function createSoundtrack(): Soundtrack {
       // between notes are never quite empty.
       const bed = c.createGain()
       bed.gain.value = 0.007
+      dials.bed = bed
       const bedTone = c.createBiquadFilter()
       bedTone.type = 'lowpass'
       bedTone.frequency.value = 420
