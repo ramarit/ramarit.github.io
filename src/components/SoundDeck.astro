@@ -31,12 +31,13 @@ const keys = [
   { id: 'synth', label: 'Synth' },
 ]
 // The synth's frame (rendered as the deck's old drawer): its scene top is y=0 plus the margin.
-const DW = 15.2 + 2 * M
+const DW = L.drawer[2] + 2 * M
 const DH = 4.3 + 2 * M
 const dtop = M
 const dat = (r: R) => at(r, dtop, DW / 2)
-const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
-const keyHints = ['A', 'S', 'D', 'F', 'G', 'H', 'J']
+// Two octaves of D Lydian: the low one (new) on Z–M, the old one above it, still on A–J.
+const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯', 'D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
+const keyHints = [...'ZXCVBNMASDFGHJ']
 // The modular rack under the deck (L.modular: its own frame, the case plus the margin round it).
 // Top row: the four voices patched into the mixer. Bottom row: the mix through Tape, Tremolo and
 // Space, to Out. Every knob is one of the engine's controls (a voice's is its level).
@@ -265,7 +266,7 @@ const CABLES = [
 
   <!-- The synth, a unit of its own: seven keys, and which voice they play. -->
   <section class="deck-synth-unit" data-synth-unit aria-label="Synth" style={`--dw:${DW};--dh:${DH}`}>
-    <img class="deck-img" data-src="/deck/drawer.webp" alt="" width="1344" height="472" decoding="async" />
+    <img class="deck-img" data-src="/deck/drawer.webp" alt="" width="2976" height="708" decoding="async" />
     <!-- The channel rack: which voice the keys play, one at a time. -->
     <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
       <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
@@ -283,7 +284,7 @@ const CABLES = [
     <div class="deck-synth" role="group" aria-label="Synth keys">
       {
         L.synthkeys.map((r, i) => (
-          <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}`}>
+          <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}${i < 7 ? ', low' : ''}`}>
             <img data-src="/deck/synthkey.webp" alt="" />
             <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
             <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>

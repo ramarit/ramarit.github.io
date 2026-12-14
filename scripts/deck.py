@@ -142,11 +142,12 @@ NKEYS, kg = 4, 0.15
 kw = (7.4 - 0.3 - kg * (NKEYS - 1)) / NKEYS
 L['keyrects'] = [[-7.2 + 0.15 + i * (kw + kg), -4.05, kw, 1.9] for i in range(NKEYS)]
 # drawer (synth): its own slab, drawn below the deck
-L['drawer'] = [-7.6, -4.3, 15.2, 4.3]  # in its own frame, top at y=0 of drawer space
-NK = 7
-# Left: a backlit channel rack (one row per voice). Right: seven keys.
-L['rack'] = [-7.1, -3.95, 4.6, 3.6]
-KX0, KX1 = -2.2, 7.1
+SW = 23.2  # the synth's width: wide enough for two octaves
+L['drawer'] = [-SW / 2, -4.3, SW, 4.3]  # in its own frame, top at y=0 of drawer space
+NK = 14
+# Left: a backlit channel rack (one row per voice). Right: two octaves of keys.
+L['rack'] = [-SW / 2 + 0.5, -3.95, 4.6, 3.6]
+KX0, KX1 = -SW / 2 + 5.5, SW / 2 - 0.5
 dw = (KX1 - KX0) / NK
 L['synthkeys'] = [[KX0 + i * dw + 0.06, -3.85, dw - 0.12, 3.25] for i in range(NK)]
 
@@ -277,7 +278,7 @@ if os.path.exists(MARK_SVG):
 
 # drawer (offset far away so it never shares a frame with the deck)
 DY = -30
-drawer = use(rrect('drawer', 15.2, 4.3, 1.6, 0.6, 0, DY - 2.15), ALU)
+drawer = use(rrect('drawer', SW, 4.3, 1.6, 0.6, 0, DY - 2.15), ALU)
 kwx = (KX1 - KX0) + 0.3
 cut(drawer, rrect('c_dkeys', kwx, 3.7, 0.8, 0.28, (KX0 + KX1) / 2, DY - 2.2, 0.05))
 use(rrect('dkeys_floor', kwx - 0.02, 3.68, 0.1, 0.27, (KX0 + KX1) / 2, DY - 2.2, -0.7), ALU_FLOOR)
@@ -431,7 +432,7 @@ deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + key
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
 dparts = [drawer, sc.objects['dkeys_floor'], sc.objects['rack_glass']]
-shoot('drawer', 0, DY - 2.15, 15.2 + 2 * M, 4.3 + 2 * M, dparts, shadow=False)
+shoot('drawer', 0, DY - 2.15, SW + 2 * M, 4.3 + 2 * M, dparts, shadow=False)
 rx, ry, rr = L['reels'][0]
 # Just the hub: the tape wound on it is drawn live, so the spools can fill and empty as it plays.
 shoot('reel', rx, ry, 0.8, 0.8, [o for o in reels if o.name == 'hub0' or o.name.startswith('tooth0')], shadow=False)

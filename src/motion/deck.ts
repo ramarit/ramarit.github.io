@@ -12,7 +12,7 @@ import { createOrrery } from './orrery'
  *
  * Under the deck, a modular rack: the four voices patched into a mixer, and the mix through
  * Tape, Tremolo and Space to Out, every knob live. The Synth key brings out the synth beside it:
- * seven keys (D Lydian; A–J on a keyboard). While the music plays the page is an instrument too: pills, project cards and the
+ * two octaves of keys (D Lydian; Z–M for the low one, A–J above it). While the music plays the page is an instrument too: pills, project cards and the
  * nav each play one of those keys, and the key lights up in the drawer.
  */
 export function setupDeck(track: (event: string, props?: Record<string, unknown>) => void) {
@@ -29,7 +29,9 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const synthUnit = dialog.querySelector<HTMLElement>('[data-synth-unit]')
   const synthKey = dialog.querySelector<HTMLButtonElement>('[data-deck-synth]')
   const skeys = [...dialog.querySelectorAll<HTMLButtonElement>('[data-skey]')]
-  const KEYMAP = 'asdfghj'
+  // Keys 0..6 are the low octave (steps -7..-1), 7..13 the synth's own (steps 0..6, as before).
+  const KEYMAP = 'zxcvbnmasdfghj'
+  const LOW = 7
   const roomy = window.matchMedia('(min-width: 1000px) and (min-aspect-ratio: 4/3)')
   const leds = new Map<VoiceName, HTMLElement>()
   const channelButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-channel]')]
@@ -214,7 +216,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     music.play(i, chosen())
     // Recording: the note joins the take, at the moment it was played.
     if (music.recording && dialog.open) music.addLoop(i, chosen())
-    const key = skeys[((i % skeys.length) + skeys.length) % skeys.length]
+    // The key that plays it, if one does (the page reaches past both octaves).
+    const key = skeys[i + LOW]
     if (key) {
       key.classList.add('is-down')
       window.setTimeout(() => key.classList.remove('is-down'), 160)
@@ -234,14 +237,14 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     key.addEventListener('pointerdown', (e) => {
       e.preventDefault()
       if (!music.playing) void start()
-      strike(i)
+      strike(i - LOW)
     }),
   )
   skeys.forEach((key, i) =>
     key.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return
       e.preventDefault()
-      strike(i)
+      strike(i - LOW)
     }),
   )
   dialog.addEventListener('keydown', (e) => {
@@ -249,7 +252,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const i = KEYMAP.indexOf(e.key.toLowerCase())
     if (i < 0 || (e.target as Element).closest('[role="slider"]')) return
     e.preventDefault()
-    strike(i)
+    strike(i - LOW)
   })
 
   const sync = () => {
@@ -316,12 +319,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     raf = requestAnimationFrame(frame)
   }
 
-  // The synth waits for the Synth key (docked, it takes room from the deck), unless chosen before.
+  // Wide, the synth is docked and out (its room is kept either way); stacked, it waits for the key.
   let synthChosen: boolean | null = null
   const open = () => {
     pictures()
     if (!dialog.open) dialog.showModal()
-    setSynth(synthChosen ?? false)
+    setSynth(synthChosen ?? roomy.matches)
     last = 0
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(frame)

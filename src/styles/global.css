@@ -447,31 +447,44 @@ img {
   width: min(22rem, calc(100vw - 1.5rem));
 }
 /* Wide screens: the loops sit beside the deck. Otherwise below it, and the lightbox scrolls. */
-/* Wide screens: the deck and its rack on the left, the loops beside them, and the synth docked
-   along the bottom when it's out (everything above makes room for it, so nothing scrolls). */
+/* Wide screens use the width: the deck and its rack side by side with the synth docked under
+   them, and the loops in a column of their own. The synth's room is kept whether it's out or not,
+   so nothing moves when it comes and goes, and nothing scrolls. */
 @media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
   .deck {
-    --synth-w: min(30rem, calc(100vw - 3rem));
-    --dock: 0px;
-    --deck-w: min(46rem, calc(100vw - 30rem), calc((100dvh - 7rem - var(--dock)) * 0.85));
-  }
-  .deck.is-synth {
-    /* The synth's height (its frame is 16.8 by 5.9) and the gap above it. */
-    --dock: calc(var(--synth-w) * 5.9 / 16.8 + 1.5rem);
+    --loops-w: min(22rem, 22vw, calc(100dvh - 17rem));
+    /* The deck and the rack share a width: what's left beside the loops, or what the height
+       allows: the deck (0.64 as tall as wide) and the credits, over the synth (as wide as the two
+       together, and 5.9 / 24.8 as tall). */
+    --deck-w: min(40rem, calc((100vw - 8rem - var(--loops-w)) / 2), calc((100dvh - 9.5rem) / 1.12));
   }
   .deck[open] {
     grid-template-columns: auto auto;
-    grid-template-areas: 'main loops' 'synth synth';
+    grid-template-areas: 'main loops' 'synth loops';
     align-items: center;
   }
   .deck-main {
-    width: var(--deck-w);
+    display: grid;
+    grid-template-columns: var(--deck-w) var(--deck-w);
+    column-gap: 2rem;
+    align-items: center;
+    width: calc(var(--deck-w) * 2 + 2rem);
+  }
+  .deck .deck-device {
+    --u: calc(var(--deck-w) / var(--fw));
+  }
+  .deck .mod {
+    --u: calc(var(--deck-w) / 17.6);
+    margin-top: 0;
+  }
+  .deck-credits {
+    grid-column: 1 / -1;
   }
   .deck-loops {
-    width: min(22rem, calc(100dvh - 17rem - var(--dock)));
+    width: var(--loops-w);
   }
-  /* Docked, the loops give up their explainer to make room. */
-  .deck.is-synth .deck-note {
+  /* The loops give up their explainer to make room for the synth. */
+  .deck-note {
     display: none;
   }
 }
@@ -599,8 +612,13 @@ img {
   animation: synth-in 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
+  /* As wide as the deck and the rack together. */
   .deck-synth-unit {
-    width: var(--synth-w);
+    width: calc(var(--deck-w) * 2 + 2rem);
+  }
+  .deck:not(.is-synth) .deck-synth-unit {
+    display: block;
+    visibility: hidden;
   }
 }
 /* Stacked (a phone): the synth takes the loops' place, and the Synth key gives them back. */
