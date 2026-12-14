@@ -62,8 +62,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const on = music.recording
     rec?.setAttribute('aria-pressed', String(on))
     rec?.setAttribute('aria-label', on ? 'Stop recording and loop it' : 'Record a loop')
-    const takes = new Set(music.loops().filter((l) => l.user).map((l) => l.take)).size
-    if (clear) clear.hidden = !takes
+    // One button: clear everything, or (once cleared) bring the score's loops back.
+    if (clear) clear.textContent = music.cleared ? 'Bring back the loops' : 'Clear all loops'
   }
   const endTake = () => {
     if (!music.recording) return
@@ -85,10 +85,16 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     say('Recording… play the synth (or A–J), then press Rec again to loop it.')
   })
   clear?.addEventListener('click', () => {
-    music.clearAdded()
+    if (music.cleared) {
+      music.restore()
+      say('The loops are back. Press Rec to layer your own over them.')
+    } else {
+      music.clearAll()
+      say('Silence. Press Rec, play a phrase on the synth, press Rec again: it loops.')
+    }
     showRec()
-    say('Cleared. Press Rec, play a phrase on the synth, press Rec again: it loops.')
   })
+  showRec()
   dialog.addEventListener('close', endTake)
 
   const strike = (i: number) => {

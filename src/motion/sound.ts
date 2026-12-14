@@ -43,6 +43,12 @@ export interface Soundtrack {
   setVoice(i: number, voice: VoiceName): void
   /** Removes the listener's loops. */
   clearAdded(): void
+  /** Silences every loop (score and the listener's: theirs are removed), or brings the score
+   *  back. The listener's new takes always play. */
+  clearAll(): void
+  restore(): void
+  /** Whether the score's loops have been cleared. */
+  readonly cleared: boolean
   /** Voices now playing recordings rather than the synth. */
   sampled(): VoiceName[]
   /** Seconds of music played so far (the deck's tape counter). */
@@ -487,6 +493,9 @@ export function createSoundtrack(): Soundtrack {
     recording: false,
     setVoice: () => {},
     clearAdded: () => {},
+    clearAll: () => {},
+    restore: () => {},
+    cleared: false,
     destroy: () => {},
   }
   if (typeof window === 'undefined') return inert
@@ -565,7 +574,10 @@ export function createSoundtrack(): Soundtrack {
   // the phase relationships keep drifting as they would have.
   let next: number[] = []
 
-  const active = (l: Loop): boolean => !!l.user || (stage < 0 ? !!l.ambient : !l.ambient && l.stage <= stage)
+  // Cleared from the player: only the listener's own loops play until the score is restored.
+  let cleared = false
+  const active = (l: Loop): boolean =>
+    !!l.user || (!cleared && (stage < 0 ? !!l.ambient : !l.ambient && l.stage <= stage))
 
   function build(): AudioContext {
     const c = new Ctor!()
@@ -986,6 +998,18 @@ export function createSoundtrack(): Soundtrack {
           loops.splice(k, 1)
           next.splice(k, 1)
         }
+    },
+    clearAll() {
+      this.clearAdded()
+      cleared = true
+      applyVoiceLevels()
+    },
+    restore() {
+      cleared = false
+      applyVoiceLevels()
+    },
+    get cleared() {
+      return cleared
     },
     sampled() {
       return [...real]
