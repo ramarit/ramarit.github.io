@@ -31,10 +31,14 @@ const keys = [
   { id: 'synth', label: 'Synth' },
 ]
 // The synth's frame (rendered as the deck's old drawer): its scene top is y=0 plus the margin.
-const DW = L.drawer[2] + 2 * M
 const DH = 4.3 + 2 * M
 const dtop = M
-const dat = (r: R) => at(r, dtop, DW / 2)
+// Two bodies: two octaves on wide screens, the old octave alone on phones (its keys are 7..13,
+// the same keys as the wide one's upper half).
+const SYNTHS = [
+  { id: 'wide', lay: { drawer: L.drawer, rack: L.rack, synthkeys: L.synthkeys }, img: '/deck/drawer.webp', w: 2976, h: 708, first: 0 },
+  { id: 'narrow', lay: L.synth7, img: '/deck/drawer7.webp', w: 2688, h: 944, first: 7 },
+]
 // Two octaves of D Lydian: the low one (new) on Z–M, the old one above it, still on A–J.
 const notes = ['D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯', 'D', 'E', 'F♯', 'G♯', 'A', 'B', 'C♯']
 const keyHints = [...'ZXCVBNMASDFGHJ']
@@ -265,33 +269,46 @@ const CABLES = [
   </div>
 
   <!-- The synth, a unit of its own: seven keys, and which voice they play. -->
-  <section class="deck-synth-unit" data-synth-unit aria-label="Synth" style={`--dw:${DW};--dh:${DH}`}>
-    <img class="deck-img" data-src="/deck/drawer.webp" alt="" width="2976" height="708" decoding="async" />
-    <!-- The channel rack: which voice the keys play, one at a time. -->
-    <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(L.rack, -0.12))}>
-      <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
-      {
-        channels.map((name, i) => (
-          <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
-            <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
-            <span class="deck-row-name">{name}</span>
-            <span class="deck-row-meter" aria-hidden="true"><span /></span>
-            <span class="deck-row-switch" aria-hidden="true" />
-          </button>
-        ))
-      }
-    </div>
-    <div class="deck-synth" role="group" aria-label="Synth keys">
-      {
-        L.synthkeys.map((r, i) => (
-          <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}${i < 7 ? ', low' : ''}`}>
-            <img data-src="/deck/synthkey.webp" alt="" />
-            <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
-            <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
-          </button>
-        ))
-      }
-    </div>
+  <section class="deck-synth-unit" data-synth-unit aria-label="Synth">
+    {
+      SYNTHS.map(({ id, lay, img, w, h, first }) => {
+        const dw = lay.drawer[2] + 2 * M
+        const dat = (r: R) => at(r, dtop, dw / 2)
+        return (
+          <div class={`deck-synth-body is-${id}`} style={`--dw:${dw};--dh:${DH}`}>
+            <img class="deck-img" data-src={img} alt="" width={w} height={h} decoding="async" />
+            <!-- The channel rack: which voice the keys play, one at a time. -->
+            <div class="deck-rack" role="group" aria-label="Instruments the keys play" style={dat(pad(lay.rack, -0.12))}>
+              <p class="deck-rack-head mono" aria-hidden="true"><span>Instrument</span><span>On</span></p>
+              {
+                channels.map((name, i) => (
+                  <button type="button" class="deck-row" data-channel={name.toLowerCase()} aria-pressed={i === 0 ? 'true' : 'false'}>
+                    <span class="deck-row-num mono" aria-hidden="true">{i + 1}</span>
+                    <span class="deck-row-name">{name}</span>
+                    <span class="deck-row-meter" aria-hidden="true"><span /></span>
+                    <span class="deck-row-switch" aria-hidden="true" />
+                  </button>
+                ))
+              }
+            </div>
+            <div class="deck-synth" role="group" aria-label="Synth keys">
+              {
+                lay.synthkeys.map((r, k) => {
+                  const i = first + k
+                  return (
+                    <button class="deck-skey" type="button" data-skey={i} style={dat(pad(r, 0.15))} aria-label={`Play ${notes[i]}${i < 7 ? ', low' : ''}`}>
+                      <img data-src="/deck/synthkey.webp" alt="" />
+                      <span class="deck-skey-note mono" aria-hidden="true">{notes[i]}</span>
+                      <kbd class="deck-skey-hint" aria-hidden="true">{keyHints[i]}</kbd>
+                    </button>
+                  )
+                })
+              }
+            </div>
+          </div>
+        )
+      })
+    }
   </section>
 
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its

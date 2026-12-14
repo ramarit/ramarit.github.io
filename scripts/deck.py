@@ -142,14 +142,20 @@ NKEYS, kg = 4, 0.15
 kw = (7.4 - 0.3 - kg * (NKEYS - 1)) / NKEYS
 L['keyrects'] = [[-7.2 + 0.15 + i * (kw + kg), -4.05, kw, 1.9] for i in range(NKEYS)]
 # drawer (synth): its own slab, drawn below the deck
-SW = 23.2  # the synth's width: wide enough for two octaves
-L['drawer'] = [-SW / 2, -4.3, SW, 4.3]  # in its own frame, top at y=0 of drawer space
-NK = 14
-# Left: a backlit channel rack (one row per voice). Right: two octaves of keys.
-L['rack'] = [-SW / 2 + 0.5, -3.95, 4.6, 3.6]
-KX0, KX1 = -SW / 2 + 5.5, SW / 2 - 0.5
-dw = (KX1 - KX0) / NK
-L['synthkeys'] = [[KX0 + i * dw + 0.06, -3.85, dw - 0.12, 3.25] for i in range(NK)]
+# The synth, in its own frame (top at y=0). Left: a backlit channel rack (one row per voice).
+# Right: the keys. Two of them: two octaves for wide screens, one for phones.
+def synth_layout(sw, nk):
+    kx0, kx1 = -sw / 2 + 5.5, sw / 2 - 0.5
+    dw = (kx1 - kx0) / nk
+    return {'drawer': [-sw / 2, -4.3, sw, 4.3], 'rack': [-sw / 2 + 0.5, -3.95, 4.6, 3.6],
+            'synthkeys': [[kx0 + i * dw + 0.06, -3.85, dw - 0.12, 3.25] for i in range(nk)], 'kx': [kx0, kx1]}
+SW = 23.2
+_s = synth_layout(SW, 14)
+L['drawer'], L['rack'], L['synthkeys'] = _s['drawer'], _s['rack'], _s['synthkeys']
+KX0, KX1 = _s['kx']
+SW7 = 15.2
+_s7 = synth_layout(SW7, 7)
+L['synth7'] = {k: _s7[k] for k in ('drawer', 'rack', 'synthkeys')}
 
 def rect_c(r): return r[0] + r[2] / 2, r[1] + r[3] / 2
 
@@ -285,6 +291,15 @@ use(rrect('dkeys_floor', kwx - 0.02, 3.68, 0.1, 0.27, (KX0 + KX1) / 2, DY - 2.2,
 rk = L['rack']
 cut(drawer, rrect('c_rack', rk[2], rk[3], 0.4, 0.3, rk[0] + rk[2] / 2, DY + rk[1] + rk[3] / 2, 0.05))
 use(rrect('rack_glass', rk[2] - 0.04, rk[3] - 0.04, 0.1, 0.28, rk[0] + rk[2] / 2, DY + rk[1] + rk[3] / 2, -0.22), GLASS)
+# The one-octave synth, for phones (the keys are the same sprite).
+DY7 = -45
+drawer7 = use(rrect('drawer7', SW7, 4.3, 1.6, 0.6, 0, DY7 - 2.15), ALU)
+k0, k1 = _s7['kx']
+cut(drawer7, rrect('c_dkeys7', k1 - k0 + 0.3, 3.7, 0.8, 0.28, (k0 + k1) / 2, DY7 - 2.2, 0.05))
+use(rrect('dkeys_floor7', k1 - k0 + 0.28, 3.68, 0.1, 0.27, (k0 + k1) / 2, DY7 - 2.2, -0.7), ALU_FLOOR)
+rk7 = _s7['rack']
+cut(drawer7, rrect('c_rack7', rk7[2], rk7[3], 0.4, 0.3, rk7[0] + rk7[2] / 2, DY7 + rk7[1] + rk7[3] / 2, 0.05))
+use(rrect('rack_glass7', rk7[2] - 0.04, rk7[3] - 0.04, 0.1, 0.28, rk7[0] + rk7[2] / 2, DY7 + rk7[1] + rk7[3] / 2, -0.22), GLASS)
 skeys = []
 for i, r in enumerate(L['synthkeys']):
     k = use(rrect(f'skey{i}', r[2], r[3], 0.6, 0.18, rect_c(r)[0], DY + rect_c(r)[1] + 0.0, 0.12), KEY); skeys.append(k)
@@ -427,12 +442,13 @@ def shoot(name, cx, cy, w, h, show, shadow=True):
     sc.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
 
-deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + [knob, drawer, floor, mknob, mskirt]
+deck_parts = [o for o in sc.objects if o.type == 'MESH' and o not in reels + keys + skeys + mparts + [knob, drawer, drawer7, sc.objects['rack_glass7'], floor, mknob, mskirt]
               and not o.name.startswith(('c_', 'dkeys'))]
 M = 0.8  # margin for the shadow
 shoot('deck', 0, 0, 16 + 2 * M, 9.6 + 2 * M, deck_parts, shadow=False)
 dparts = [drawer, sc.objects['dkeys_floor'], sc.objects['rack_glass']]
 shoot('drawer', 0, DY - 2.15, SW + 2 * M, 4.3 + 2 * M, dparts, shadow=False)
+shoot('drawer7', 0, DY7 - 2.15, SW7 + 2 * M, 4.3 + 2 * M, [drawer7, sc.objects['dkeys_floor7'], sc.objects['rack_glass7']], shadow=False)
 rx, ry, rr = L['reels'][0]
 # Just the hub: the tape wound on it is drawn live, so the spools can fill and empty as it plays.
 shoot('reel', rx, ry, 0.8, 0.8, [o for o in reels if o.name == 'hub0' or o.name.startswith('tooth0')], shadow=False)

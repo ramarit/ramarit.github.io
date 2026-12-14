@@ -36,14 +36,16 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const leds = new Map<VoiceName, HTMLElement>()
   const channelButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-channel]')]
   dialog.querySelectorAll<HTMLElement>('[data-lamp]').forEach((li) => leds.set(li.dataset.lamp as VoiceName, li))
-  const rows = new Map(channelButtons.map((b) => [b.dataset.channel as VoiceName, b]))
+  // Each voice's rows (one per synth body: wide and phone).
+  const rows = (v: VoiceName) => channelButtons.filter((b) => b.dataset.channel === v)
   // The synth plays one voice at a time, so every loop recorded from it is one instrument.
-  const chosen = (): VoiceName[] =>
-    channelButtons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.channel as VoiceName)
+  const chosen = (): VoiceName[] => [
+    ...new Set(channelButtons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.channel as VoiceName)),
+  ]
   channelButtons.forEach((b) =>
     b.addEventListener('click', () => {
       if (b.getAttribute('aria-pressed') === 'true') return
-      channelButtons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+      channelButtons.forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.channel === b.dataset.channel)))
       if (music.playing) strike(0)
     }),
   )
@@ -216,9 +218,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     music.play(i, chosen())
     // Recording: the note joins the take, at the moment it was played.
     if (music.recording && dialog.open) music.addLoop(i, chosen())
-    // The key that plays it, if one does (the page reaches past both octaves).
-    const key = skeys[i + LOW]
-    if (key) {
+    // The key that plays it, if one does (the page reaches past both octaves), in either body.
+    for (const key of skeys.filter((k) => Number(k.dataset.skey) === i + LOW)) {
       key.classList.add('is-down')
       window.setTimeout(() => key.classList.remove('is-down'), 160)
     }
@@ -233,18 +234,18 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     // Stacked (a phone), it takes the loops' place below the rack: bring it into view.
     if (on && !was && reveal && !roomy.matches) synthUnit?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })
   }
-  skeys.forEach((key, i) =>
+  skeys.forEach((key) =>
     key.addEventListener('pointerdown', (e) => {
       e.preventDefault()
       if (!music.playing) void start()
-      strike(i - LOW)
+      strike(Number(key.dataset.skey) - LOW)
     }),
   )
-  skeys.forEach((key, i) =>
+  skeys.forEach((key) =>
     key.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return
       e.preventDefault()
-      strike(i - LOW)
+      strike(Number(key.dataset.skey) - LOW)
     }),
   )
   dialog.addEventListener('keydown', (e) => {
@@ -312,7 +313,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     for (const [voice, li] of leds) {
       flash[voice] *= Math.pow(0.04, dt)
       li.style.setProperty('--on', Math.min(1, mix[voice] * 0.55 + flash[voice] * 0.6).toFixed(3))
-      rows.get(voice)?.style.setProperty('--hit', Math.min(1, flash[voice]).toFixed(3))
+      for (const row of rows(voice)) row.style.setProperty('--hit', Math.min(1, flash[voice]).toFixed(3))
     }
     orrery?.draw(dt)
     rackFrame(dt, level)

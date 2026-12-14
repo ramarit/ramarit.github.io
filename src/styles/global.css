@@ -602,8 +602,9 @@ img {
   width: min(34rem, calc(100vw - 1.5rem));
   container-type: inline-size;
 }
-.deck-synth-unit > * {
+.deck-synth-body {
   --u: calc(100cqw / var(--dw));
+  position: relative;
 }
 .deck:not(.is-synth) .deck-synth-unit {
   display: none;
@@ -620,10 +621,17 @@ img {
     display: block;
     visibility: hidden;
   }
+  .deck-synth-body.is-narrow {
+    display: none;
+  }
 }
 /* Stacked (a phone): the synth takes the loops' place, and the Synth key gives them back. */
 @media not ((min-width: 1000px) and (min-aspect-ratio: 4/3)) {
   .deck.is-synth .deck-loops {
+    display: none;
+  }
+  /* One octave on a phone: two would leave the keys too narrow to play. */
+  .deck-synth-body.is-wide {
     display: none;
   }
 }
