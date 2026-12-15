@@ -486,6 +486,16 @@ img {
   /* The loops give up their explainer to make room for the synth. */
   .deck-note {
     display: none;
+  }  /* Playing the tracks, the deck stands alone (no rack, no synth): a column of its own, larger. */
+  .deck.is-tracks {
+    --deck-w: min(46rem, calc(100vw - 8rem - var(--loops-w)), calc((100dvh - 10rem) * 1.5));
+  }
+  .deck.is-tracks .deck-main {
+    grid-template-columns: var(--deck-w);
+    width: var(--deck-w);
+  }
+  .deck-mode-row {
+    grid-column: 1 / -1;
   }
 }
 .deck {
@@ -647,18 +657,45 @@ img {
     overflow: hidden;
   }
 }
-/* A phone: the listening player. The deck plays it, the loops show it, and the beat stays (on the
-   keys Rec and Synth give up); the rack and the synth are for a bigger screen, and say so. */
-.deck-key.is-phone,
+/* Playing the tracks (always, on a phone): the deck plays them, the loops show them, and Back
+   and Shuffle take the keys Rec and Synth give up; the rack, the synth and recording are for the
+   live engine. */
+.deck-key.is-tracks,
 .deck-phone-note {
   display: none;
 }
+.deck.is-tracks .deck-key.is-tracks {
+  display: block;
+}
+.deck.is-tracks :is([data-deck-rec], [data-deck-synth], .mod, .keys-cable, .deck-record, .deck-note),
+.deck.is-tracks .deck-synth-unit.deck-synth-unit {
+  display: none;
+}
+/* The switch between the two, under the deck. */
+.deck-mode-row {
+  margin: 0.9rem 0 0;
+  text-align: center;
+}
+.deck-mode {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #f2efe833;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: #f2efe8cc;
+  background: none;
+  cursor: pointer;
+}
+.deck-mode:hover {
+  border-color: #f2efe880;
+  color: #f2efe8;
+}
+.deck-mode:focus-visible {
+  outline: 2px solid var(--accent, #ffc14a);
+  outline-offset: 2px;
+}
 @media (max-width: 699px) {
-  .deck .deck-key.is-phone {
-    display: block;
-  }
-  .deck :is([data-deck-rec], [data-deck-synth], .mod, .keys-cable),
-  .deck .deck-synth-unit.deck-synth-unit {
+  .deck .deck-mode-row {
     display: none;
   }
   .deck .deck-phone-note {
@@ -2658,6 +2695,16 @@ html.js-motion {
   .site-footer {
     gap: 0.5rem 1rem;
   }
+}
+
+.footer-sound {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+.footer-sound:hover {
+  text-decoration-color: currentColor;
 }
 
 /* ── Inner pages ────────────────────────────────────────── */

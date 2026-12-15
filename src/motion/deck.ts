@@ -33,8 +33,6 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   const KEYMAP = 'zxcvbnmasdfghj'
   const LOW = 7
   const roomy = window.matchMedia('(min-width: 1000px) and (min-aspect-ratio: 4/3)')
-  // A phone gets the listening player: no synth, no rack (the CSS hides them at the same width).
-  const phone = window.matchMedia('(max-width: 699px)')
   // The synth plays one voice at a time, the one its Keys cable is patched into (so every loop
   // recorded from it is one instrument). A voice's Keys jack in the rack re-patches it.
   let patched: VoiceName = 'piano'
@@ -268,39 +266,56 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // The beat's style: one toggle that steps through them (each with its own tempo).
   const styleButton = dialog.querySelector<HTMLButtonElement>('[data-beat-style]')
   const styleName = dialog.querySelector<HTMLElement>('[data-beat-style-name]')
-  // On a phone, two of the deck's keys: one brings the beat in and out, the other steps the style.
-  const phoneBeat = dialog.querySelector<HTMLButtonElement>('[data-phone-beat]')
-  const phoneStyle = dialog.querySelector<HTMLButtonElement>('[data-phone-style]')
-  const phoneStyleName = dialog.querySelector<HTMLElement>('[data-phone-style-name]')
   const showStyle = () => {
     const st = music.beatStyles().find((st) => st.id === music.beatStyle)
     const name = st?.name ?? ''
     if (styleName) styleName.textContent = name
-    if (phoneStyleName) phoneStyleName.textContent = st?.short ?? name
-    for (const el of [styleButton, phoneStyle]) el?.setAttribute('aria-label', `Beat style: ${name}. Press for the next style.`)
-    const on = music.controls.beat >= 0.01
-    phoneBeat?.setAttribute('aria-pressed', String(on))
-    phoneBeat?.setAttribute('aria-label', on ? 'Beat: on. Press to stop it.' : 'Beat: off. Press to bring it in.')
+    styleButton?.setAttribute('aria-label', `Beat style: ${name}. Press for the next style.`)
   }
-  const nextStyle = () => {
+  styleButton?.addEventListener('click', () => {
     const all = music.beatStyles()
     const k = all.findIndex((st) => st.id === music.beatStyle)
     music.setBeatStyle(all[(k + 1) % all.length].id)
     showStyle()
-  }
-  styleButton?.addEventListener('click', nextStyle)
-  phoneStyle?.addEventListener('click', () => {
-    // With the beat out, the first press brings it in as shown; after that, the next style.
-    if (music.controls.beat < 0.01) {
-      music.setControl('beat', 0.5)
-      showStyle()
-    } else nextStyle()
-  })
-  phoneBeat?.addEventListener('click', () => {
-    music.setControl('beat', music.controls.beat >= 0.01 ? 0 : 0.5)
-    showStyle()
   })
   showStyle()
+
+  // The tracks (always, on a phone): Back and Shuffle on the keys, Shuffle labelled with the
+  // track playing; a switch under the deck changes between them and the live engine.
+  const trackName = dialog.querySelector<HTMLElement>('[data-track-name]')
+  const shuffleKey = dialog.querySelector<HTMLButtonElement>('[data-tracks-shuffle]')
+  const modeSwitch = dialog.querySelector<HTMLButtonElement>('[data-deck-mode]')
+  const showTrack = () => {
+    const t = music.track
+    if (trackName) trackName.textContent = t ? (t.short ?? t.name) : 'Shuffle'
+    shuffleKey?.setAttribute('aria-label', t ? `Playing ${t.name}. Shuffle to another track.` : 'Shuffle to another track')
+  }
+  const showMode = () => {
+    const tracks = music.mode === 'tracks'
+    dialog.classList.toggle('is-tracks', tracks)
+    if (tracks) setSynth(false)
+    if (modeSwitch) {
+      modeSwitch.textContent = tracks ? 'Back to the live rack' : 'Play the tracks instead'
+      modeSwitch.setAttribute('aria-pressed', String(tracks))
+    }
+    showTrack()
+  }
+  music.onTrack(showTrack)
+  music.onMode(() => {
+    showMode()
+    sync()
+  })
+  dialog.querySelector('[data-tracks-back]')?.addEventListener('click', () => music.back())
+  shuffleKey?.addEventListener('click', () => {
+    music.shuffle()
+    if (!music.playing) void start()
+    track('deck_shuffle')
+  })
+  modeSwitch?.addEventListener('click', () => {
+    music.setMode(music.mode === 'tracks' ? 'live' : 'tracks')
+    if (music.mode === 'live') setSynth(synthChosen ?? roomy.matches)
+    track('deck_mode', { mode: music.mode })
+  })
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
   const rackFrame = (dt: number, level: number) => {
     for (const v of VOICES) {
@@ -342,7 +357,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     if (field) field.state.vel = Math.max(-1.5, Math.min(1.5, field.state.vel + (i % 2 ? 0.35 : -0.35)))
   }
   const setSynth = (on: boolean, reveal = false) => {
-    if (phone.matches) on = false
+    if (music.mode === 'tracks') on = false
     const was = dialog.classList.contains('is-synth')
     dialog.classList.toggle('is-synth', on)
     synthKey?.setAttribute('aria-pressed', String(on))
@@ -376,7 +391,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     document.documentElement.dataset.sound = on ? 'on' : 'off'
     play?.setAttribute('aria-pressed', String(on))
     stop?.setAttribute('aria-pressed', String(!on))
-    for (const b of document.querySelectorAll('[data-sound-toggle]')) {
+    for (const b of document.querySelectorAll('button[data-sound-toggle]')) {
       b.setAttribute('aria-label', on ? 'Open the soundtrack player (playing)' : 'Open the soundtrack player')
     }
   }
@@ -436,15 +451,26 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     pictures()
     if (!dialog.open) dialog.showModal()
     setSynth(synthChosen ?? roomy.matches)
+    showMode()
     showStyle()
     last = 0
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(frame)
-    if (!music.playing) start()
+    if (!music.playing && navigator.userActivation?.hasBeenActive !== false) start()
     track('sound_opened', { playing: music.playing })
   }
   const close = () => dialog.close()
-  dialog.addEventListener('close', () => cancelAnimationFrame(raf))
+  dialog.addEventListener('close', () => {
+    cancelAnimationFrame(raf)
+    if (location.hash === HASH) history.replaceState(history.state, '', location.pathname + location.search)
+  })
+  // A link to #soundtrack (the footer has one) opens the player, on arrival or in place.
+  const HASH = '#soundtrack'
+  const fromHash = () => {
+    if (location.hash === HASH && !dialog.open) open()
+  }
+  window.addEventListener('hashchange', fromHash)
+  document.addEventListener('astro:page-load', fromHash)
   // A press on the backdrop (the dialog element itself, outside the face) closes it.
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) close()
@@ -467,7 +493,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
 
   document.addEventListener('click', (event) => {
     const target = event.target as Element | null
-    if (target?.closest('[data-sound-toggle]')) return open()
+    const toggle = target?.closest('[data-sound-toggle]')
+    if (toggle) {
+      // The footer's link opens it in place (its #soundtrack is for sharing).
+      if (toggle instanceof HTMLAnchorElement) event.preventDefault()
+      return open()
+    }
     if (target?.closest('[data-deck-close]')) return close()
     if (target?.closest('[data-deck-play]')) return void start()
     if (target?.closest('[data-deck-stop]')) return halt()
@@ -548,4 +579,6 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // Page swaps re-render the header: keep it in step.
   document.addEventListener('astro:after-swap', sync)
   sync()
+  showMode()
+  fromHash()
 }

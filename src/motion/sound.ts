@@ -175,7 +175,7 @@ const STAGE: Record<
   bass: { pan: 0, width: 0.08, dry: 1.6, wet: 0.2, pre: 0.03, echo: 0.08, hp: 30, dip: [420, -2.5], air: -6 },
 }
 // Every knob on the rack starts as tuned.
-const CONTROLS: Record<Control, number> = {
+export const CONTROLS: Record<Control, number> = {
   bed: 0.5,
   wow: 0.5,
   drive: 0.5,
@@ -1125,7 +1125,7 @@ export function createSoundtrack(): Soundtrack {
   }
   document.addEventListener('visibilitychange', onVisibility)
 
-  return {
+  const api: Soundtrack = {
     async start() {
       if (destroyed || playing) return
       window.clearTimeout(stopTimer)
@@ -1352,4 +1352,7 @@ export function createSoundtrack(): Soundtrack {
       ctx = null
     },
   }
+  // In development, the engine's insides, for rendering the phones' tracks (scripts/render-tracks).
+  if (import.meta.env.DEV) Object.assign(api, { __tap: () => ({ ctx, master, next, loops }) })
+  return api
 }
