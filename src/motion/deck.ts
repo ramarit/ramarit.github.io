@@ -5,9 +5,9 @@ import { getField } from './gl/field'
 import { createOrrery } from './orrery'
 
 /**
- * The soundtrack's player: the header's play button opens a tape deck in a lightbox (a native
- * <dialog>, so focus, Escape and the backdrop come for free) and starts the music in the same
- * press. While open, its reels turn, the VU needle follows the output and each channel's lamp
+ * The soundtrack's player: the header's play button plays and stops the music, and while it
+ * plays a cassette sits in the corner. Pressing that opens a tape deck in a lightbox (a native
+ * <dialog>, so focus, Escape and the backdrop come for free). While open, its reels turn, the VU needle follows the output and each channel's lamp
  * shows its voice and flashes on every note. Closing it leaves the music playing.
  *
  * Under the deck, a modular rack: the four voices patched into a mixer, and the mix through
@@ -286,9 +286,14 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // A phone plays the tracks: Back and Shuffle on the keys, Shuffle labelled with the track playing.
   const trackName = dialog.querySelector<HTMLElement>('[data-track-name]')
   const shuffleKey = dialog.querySelector<HTMLButtonElement>('[data-tracks-shuffle]')
+  // The tape in the corner, shown while the music plays: it carries the track's name too.
+  const tape = document.querySelector<HTMLButtonElement>('[data-deck-open]')
+  const tapeName = tape?.querySelector('[data-cassette-name]')
   const showTrack = () => {
     const t = music.track
     if (trackName) trackName.textContent = t ? (t.short ?? t.name) : 'Shuffle'
+    if (tapeName) tapeName.textContent = t ? t.name : 'Soundtrack'
+    tape?.setAttribute('aria-label', t ? `Open the tape deck (playing ${t.name})` : 'Open the tape deck')
     shuffleKey?.setAttribute('aria-label', t ? `Playing ${t.name}. Shuffle to another track.` : 'Shuffle to another track')
   }
   const showMode = () => {
@@ -380,13 +385,22 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     strike(i - LOW)
   })
 
+  // The header's button plays and stops; the tape that shows up in the corner opens the deck.
+  let introduced = false
   const sync = () => {
     const on = music.playing
     document.documentElement.dataset.sound = on ? 'on' : 'off'
     play?.setAttribute('aria-pressed', String(on))
     stop?.setAttribute('aria-pressed', String(!on))
     for (const b of document.querySelectorAll('button[data-sound-toggle]')) {
-      b.setAttribute('aria-label', on ? 'Open the soundtrack player (playing)' : 'Open the soundtrack player')
+      b.setAttribute('aria-pressed', String(on))
+      b.setAttribute('aria-label', on ? 'Stop the soundtrack' : 'Play the soundtrack')
+    }
+    // The first time it slides in, it says what it's for.
+    if (on && !introduced && tape && !dialog.open) {
+      introduced = true
+      tape.classList.add('is-new')
+      window.setTimeout(() => tape.classList.remove('is-new'), 3200)
     }
   }
   const start = () => music.start().then(sync)
@@ -481,7 +495,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     for (const type of ['pointerover', 'pointerdown', 'focusin']) document.removeEventListener(type, warm)
   }
   const warm = (event: Event) => {
-    if ((event.target as Element | null)?.closest?.('[data-sound-toggle]')) pictures()
+    if ((event.target as Element | null)?.closest?.('[data-deck-open], a[data-sound-toggle]')) pictures()
   }
   for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, warm, { passive: true })
 
@@ -489,10 +503,15 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const target = event.target as Element | null
     const toggle = target?.closest('[data-sound-toggle]')
     if (toggle) {
-      // The footer's link opens it in place (its #soundtrack is for sharing).
-      if (toggle instanceof HTMLAnchorElement) event.preventDefault()
-      return open()
+      // The footer's link opens the deck in place (its #soundtrack is for sharing).
+      if (toggle instanceof HTMLAnchorElement) {
+        event.preventDefault()
+        return open()
+      }
+      track(music.playing ? 'sound_stopped' : 'sound_started')
+      return music.playing ? halt() : void start()
     }
+    if (target?.closest('[data-deck-open]')) return open()
     if (target?.closest('[data-deck-close]')) return close()
     if (target?.closest('[data-deck-play]')) return void start()
     if (target?.closest('[data-deck-stop]')) return halt()

@@ -380,3 +380,28 @@ const CABLES = [
     </p>
   </aside>
 </dialog>
+
+<!-- While the music plays, its tape sits in the corner: a press opens the deck it came from. -->
+<button class="cassette" type="button" data-deck-open aria-haspopup="dialog" aria-label="Open the tape deck">
+  <svg viewBox="0 0 120 76" aria-hidden="true">
+    <rect class="cassette-shell" x="1" y="1" width="118" height="74" rx="6"></rect>
+    <circle class="cassette-screw" cx="7" cy="7" r="1.6"></circle>
+    <circle class="cassette-screw" cx="113" cy="7" r="1.6"></circle>
+    <circle class="cassette-screw" cx="7" cy="69" r="1.6"></circle>
+    <circle class="cassette-screw" cx="113" cy="69" r="1.6"></circle>
+    <rect class="cassette-label" x="11" y="7" width="98" height="46" rx="3"></rect>
+    <rect class="cassette-stripe" x="11" y="15" width="98" height="3"></rect>
+    <text class="cassette-name" x="16" y="13" data-cassette-name>Soundtrack</text>
+    <rect class="cassette-window" x="26" y="25" width="68" height="22" rx="11"></rect>
+    {[45, 75].map((cx) => (
+      <g class="cassette-reel" style={`transform-origin:${cx}px 36px`}>
+        <circle cx={cx} cy="36" r="8"></circle>
+        <path d={`M${cx} 30v4M${cx} 38v4M${cx - 5.2} 33l3.5 2M${cx + 5.2} 39l-3.5 -2M${cx - 5.2} 39l3.5 -2M${cx + 5.2} 33l-3.5 2`}></path>
+      </g>
+    ))}
+    <path class="cassette-foot" d="M24 75l5 -15h62l5 15"></path>
+    <circle class="cassette-hole" cx="40" cy="67" r="2.4"></circle>
+    <circle class="cassette-hole" cx="80" cy="67" r="2.4"></circle>
+  </svg>
+  <span class="cassette-hint mono">Open the deck</span>
+</button>

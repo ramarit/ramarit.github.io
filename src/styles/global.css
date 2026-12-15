@@ -382,6 +382,141 @@ img {
   }
 }
 
+/* ── The tape in the corner: shown while the music plays, it opens the deck ── */
+.cassette {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 55;
+  width: clamp(5.5rem, 9vw, 7.5rem);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  filter: drop-shadow(0 0.6rem 1.2rem rgb(0 0 0 / 0.35));
+  transform: translateY(140%) rotate(6deg);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.3s,
+    visibility 0s 0.5s;
+}
+:root[data-sound='on'] .cassette {
+  transform: rotate(-4deg);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.3s;
+}
+:root[data-sound='on'] .cassette:hover,
+:root[data-sound='on'] .cassette:focus-visible {
+  transform: rotate(0deg) translateY(-0.25rem);
+}
+.cassette:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.cassette svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cassette-shell {
+  fill: #1c1c1f;
+  stroke: rgb(242 239 232 / 0.18);
+}
+.cassette-screw {
+  fill: #3a3a3f;
+}
+.cassette-label {
+  fill: #f2efe8;
+}
+.cassette-stripe {
+  fill: var(--accent);
+}
+:root[data-theme='light'] .cassette-stripe {
+  fill: #d4ff3a;
+}
+.cassette-name {
+  font: 600 6px var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  fill: #0a0a0b;
+}
+.cassette-window {
+  fill: #0a0a0b;
+}
+.cassette-reel circle {
+  fill: #2a2a2e;
+  stroke: #f2efe8;
+  stroke-width: 1.2;
+}
+.cassette-reel path {
+  stroke: #f2efe8;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.cassette-reel {
+  animation: cassette-turn 2.4s linear infinite;
+}
+.cassette-foot {
+  fill: #2a2a2e;
+}
+.cassette-hole {
+  fill: #0a0a0b;
+}
+@keyframes cassette-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* What it does: said on hover, and once when it first slides in. */
+.cassette-hint {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  padding: 0.3rem 0.55rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(0.25rem);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  pointer-events: none;
+}
+.cassette:hover .cassette-hint,
+.cassette:focus-visible .cassette-hint,
+.cassette.is-new .cassette-hint {
+  opacity: 1;
+  transform: none;
+}
+/* The open deck covers it; printed pages don't need it. */
+:root:has(.deck[open]) .cassette {
+  visibility: hidden;
+}
+@media print {
+  .cassette {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cassette-reel {
+    animation: none;
+  }
+  .cassette,
+  :root[data-sound='on'] .cassette {
+    transition: none;
+  }
+}
+
 /* ── The soundtrack player: a rendered deck in a lightbox ── */
 /* Everything inside is sized in the render's units (--u), so it scales as one object. */
 .deck {
