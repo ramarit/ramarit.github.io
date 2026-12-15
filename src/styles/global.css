@@ -382,10 +382,11 @@ img {
   }
 }
 
-/* ── The tape in the corner: while the music plays it peeks up from the bottom edge, label and
-   the tops of its reels showing; a hover lifts it, a press opens the deck ── */
+/* ── The tape in the corner: while the music plays it sits at the bottom edge (just its foot
+   below it), sinks to a sliver while the page scrolls, and slides back out once it settles.
+   A press opens the deck ── */
 .cassette {
-  --peek: 52%;
+  --peek: 9%;
   position: fixed;
   right: max(1.5rem, env(safe-area-inset-right));
   bottom: 0;
@@ -412,8 +413,12 @@ img {
 }
 :root[data-sound='on'] .cassette:hover,
 :root[data-sound='on'] .cassette:focus-visible {
-  --peek: 14%;
+  --peek: 0%;
   color: var(--ink);
+}
+/* Scrolling, it sinks until only the top of its label shows. */
+:root[data-sound='on'] .cassette.is-away {
+  transform: translateY(80%);
 }
 .cassette:focus-visible {
   outline: 2px solid var(--accent);

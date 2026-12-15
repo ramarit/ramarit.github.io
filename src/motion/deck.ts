@@ -289,6 +289,18 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   // The tape in the corner, shown while the music plays: it carries the track's name too.
   const tape = document.querySelector<HTMLButtonElement>('[data-deck-open]')
   const tapeName = tape?.querySelector('[data-cassette-name]')
+  // It sinks to a sliver while the page scrolls, and slides back out once it settles.
+  let settle = 0
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!tape || !music.playing) return
+      tape.classList.add('is-away')
+      clearTimeout(settle)
+      settle = window.setTimeout(() => tape.classList.remove('is-away'), 700)
+    },
+    { passive: true },
+  )
   const showTrack = () => {
     const t = music.track
     if (trackName) trackName.textContent = t ? (t.short ?? t.name) : 'Shuffle'
@@ -396,7 +408,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
       b.setAttribute('aria-label', on ? 'Stop the soundtrack' : 'Play the soundtrack')
     }
   }
-  const start = () => music.start().then(sync)
+  // Shown as playing at once (the audio can take a moment to wake), and again once it has.
+  const start = () => {
+    const started = music.start().then(sync)
+    sync()
+    return started
+  }
   const halt = () => {
     music.stop()
     sync()
