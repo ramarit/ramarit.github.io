@@ -1,4 +1,4 @@
-import { createSoundtrack, type Soundtrack } from './sound'
+import { createSoundtrack, type Control, type Soundtrack } from './sound'
 import { createTrackPlayer, type Track, type TrackPlayer } from './tracks'
 
 /**
@@ -42,7 +42,25 @@ function createSwitchable(): Switchable {
     }
     return tracks
   }
-  const cur = (): Soundtrack => (mode === 'tracks' ? getTracks() : (live ??= wire(createSoundtrack())))
+  // The live engine starts its effects somewhere new each visit: every knob turned a random way
+  // from as tuned, kept within a range that still sounds like the piece (the rack shows where).
+  const EFFECTS: [Control, number, number][] = [
+    ['wow', 0.3, 0.7],
+    ['drive', 0.3, 0.7],
+    ['rate', 0.2, 0.8],
+    ['depth', 0.3, 0.7],
+    ['size', 0.25, 0.75],
+    ['echo', 0.25, 0.75],
+    ['dust', 0.3, 0.7],
+  ]
+  const getLive = () => {
+    if (!live) {
+      live = wire(createSoundtrack())
+      for (const [name, lo, hi] of EFFECTS) live.setControl(name, lo + Math.random() * (hi - lo))
+    }
+    return live
+  }
+  const cur = (): Soundtrack => (mode === 'tracks' ? getTracks() : getLive())
 
   return {
     get mode() {
