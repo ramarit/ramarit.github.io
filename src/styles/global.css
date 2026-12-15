@@ -632,6 +632,61 @@ img {
   margin: 0;
   font-weight: 400;
 }
+.deck-loops-head {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+.deck-about-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f2efe899;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.deck-about-open:hover {
+  color: #f2efe8;
+}
+/* The explainer: a card over the deck (in the top layer, so the open dialog doesn't clip it). */
+.deck-about {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  margin: auto;
+  padding: 1.5rem 1.6rem 1.4rem;
+  border: 1px solid rgb(242 239 232 / 0.14);
+  border-radius: 14px;
+  background: #141416;
+  color: #f2efe8;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.deck-about::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.deck-about-title {
+  margin: 0 0 0.75rem;
+  font: 600 1.15rem var(--display);
+}
+.deck-about p {
+  margin: 0 0 0.8rem;
+  color: #f2efe8cc;
+}
+.deck-about-tracks,
+.deck.is-tracks .deck-about-live {
+  display: none;
+}
+.deck.is-tracks .deck-about-tracks {
+  display: block;
+}
+.deck-about-close {
+  margin-top: 0.4rem;
+}
 .deck-legend {
   display: flex;
   flex-wrap: wrap;

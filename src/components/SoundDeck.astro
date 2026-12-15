@@ -358,7 +358,10 @@ const CABLES = [
   <!-- The loops, drawn: one ring each, longer loops further out. A dot laps each ring at its
        loop's period; the note sounds as it crosses the top. -->
   <aside class="deck-loops" aria-labelledby="loops-title">
-    <h2 class="eyebrow deck-loops-title" id="loops-title">Loops</h2>
+    <div class="deck-loops-head">
+      <h2 class="eyebrow deck-loops-title" id="loops-title">Loops</h2>
+      <button type="button" class="deck-about-open mono" popovertarget="deck-about">How it works</button>
+    </div>
     <div class="deck-orrery">
       <canvas data-orrery aria-hidden="true"></canvas>
       <p class="deck-orrery-read mono" data-orrery-read aria-live="polite"></p>
@@ -379,6 +382,29 @@ const CABLES = [
       its instrument.
     </p>
   </aside>
+
+  <!-- How it works: the idea it's after, and what this one does with it. -->
+  <div class="deck-about" id="deck-about" popover aria-labelledby="deck-about-title">
+    <h2 class="deck-about-title" id="deck-about-title">How it works</h2>
+    <p>
+      In 1978, for <i>Music for Airports</i>, Brian Eno recorded single notes onto loops of tape, each a different
+      length, and let them all play at once. The loops drift in and out of step and never line up the same way twice,
+      so the music keeps rearranging itself. Nobody composes the order; the system does.
+    </p>
+    <p>
+      This soundtrack works the same way. 22 notes each repeat on their own cycle, from 19 to 61 seconds. The
+      instruments join as you scroll through the Process section: piano first, then vibes, cello and bass.
+    </p>
+    <p class="deck-about-live">
+      Every note is played live in your browser, and the effects start somewhere new on each visit. Play the synth,
+      record a phrase, and your loop joins the others on a cycle of its own.
+    </p>
+    <p class="deck-about-tracks">
+      On a phone you're hearing recordings of it, made with the same engine, so it's easy on your battery. Open the
+      site on a desktop to play it live.
+    </p>
+    <button type="button" class="btn deck-about-close" popovertarget="deck-about" popovertargetaction="hide">Close</button>
+  </div>
 </dialog>
 
 <!-- While the music plays, a tape peeks up from the page's bottom edge: a hover lifts it, a
