@@ -494,9 +494,6 @@ img {
     grid-template-columns: var(--deck-w);
     width: var(--deck-w);
   }
-  .deck-mode-row {
-    grid-column: 1 / -1;
-  }
 }
 .deck {
   /* Nothing can end up out of reach: if it all doesn't fit, the lightbox scrolls (down only:
@@ -673,7 +670,7 @@ img {
 }
 /* The switch between the two, under the deck. */
 .deck-mode-row {
-  margin: 0.9rem 0 0;
+  margin: 0.4rem 0 0;
   text-align: center;
 }
 .deck-mode {

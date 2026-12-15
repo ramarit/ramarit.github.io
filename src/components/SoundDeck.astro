@@ -278,11 +278,7 @@ const CABLES = [
         }
       </svg>
     </div>
-    <!-- The source: the live engine (the rack and synth), or its pre-rendered tracks. A phone only
-         gets the tracks, and a note saying where the rest is. -->
-    <p class="deck-mode-row">
-      <button type="button" class="deck-mode mono" data-deck-mode aria-pressed="false">Play the tracks instead</button>
-    </p>
+    <!-- A phone only gets the tracks, and a note saying where the rest is. -->
     <p class="deck-phone-note">For the full experience (the rack, the synth, recording your own loops), open this on a desktop.</p>
   </div>
 
@@ -374,6 +370,11 @@ const CABLES = [
     <p class="deck-note">
       Every note repeats on its own cycle, so the music drifts and never quite repeats. Click a ring to change
       its instrument.
+    </p>
+    <!-- The source: the live engine (the rack and synth), or its pre-rendered tracks. Here, in the
+         loops' column, so the deck and its rack keep their height. -->
+    <p class="deck-mode-row">
+      <button type="button" class="deck-mode mono" data-deck-mode aria-pressed="false">Play the tracks instead</button>
     </p>
   </aside>
 </dialog>
