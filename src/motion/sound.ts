@@ -183,8 +183,8 @@ export const CONTROLS: Record<Control, number> = {
   depth: 0.5,
   size: 0.5,
   echo: 0.5,
-  // The beat starts off: the piece opens as it always has, and the listener brings the drums in.
-  beat: 0,
+  // The beat plays from the start (a play button should sound like music); the knob takes it out.
+  beat: 0.5,
   dust: 0.5,
   piano: 0.5,
   vibes: 0.5,

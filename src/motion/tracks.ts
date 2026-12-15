@@ -10,14 +10,16 @@ export interface Track {
   id: string
   name: string
   short?: string
+  /** It has drums: the first track heard is always one of these. */
+  beat?: boolean
 }
 export const TRACKS: Track[] = [
   { id: 'hall', name: 'Hall' },
-  { id: 'lofi', name: 'Lo-fi' },
-  { id: 'break', name: 'Break' },
+  { id: 'lofi', name: 'Lo-fi', beat: true },
+  { id: 'break', name: 'Break', beat: true },
   { id: 'drift', name: 'Drift' },
-  { id: 'techno', name: 'Techno' },
-  { id: 'halftime', name: 'Half-time', short: 'Half' },
+  { id: 'techno', name: 'Techno', beat: true },
+  { id: 'halftime', name: 'Half-time', short: 'Half', beat: true },
 ]
 
 interface Meta {
@@ -80,10 +82,10 @@ export function createTrackPlayer(): TrackPlayer {
       )
     return metas.get(id)!
   }
-  // A track at random, but not one of the last few heard.
+  // A track at random, but not one of the last few heard (and the first one has a beat).
   const pick = (): number => {
     const recent = new Set(history.slice(-3))
-    const pool = TRACKS.map((_, i) => i).filter((i) => !recent.has(i))
+    const pool = TRACKS.map((_, i) => i).filter((i) => !recent.has(i) && (history.length > 0 || TRACKS[i].beat))
     return pool[Math.floor(Math.random() * pool.length)]
   }
   const cue = (index: number) => {
