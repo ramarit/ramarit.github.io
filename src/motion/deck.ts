@@ -386,7 +386,6 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   })
 
   // The header's button plays and stops; the tape that shows up in the corner opens the deck.
-  let introduced = false
   const sync = () => {
     const on = music.playing
     document.documentElement.dataset.sound = on ? 'on' : 'off'
@@ -395,12 +394,6 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     for (const b of document.querySelectorAll('button[data-sound-toggle]')) {
       b.setAttribute('aria-pressed', String(on))
       b.setAttribute('aria-label', on ? 'Stop the soundtrack' : 'Play the soundtrack')
-    }
-    // The first time it slides in, it says what it's for.
-    if (on && !introduced && tape && !dialog.open) {
-      introduced = true
-      tape.classList.add('is-new')
-      window.setTimeout(() => tape.classList.remove('is-new'), 3200)
     }
   }
   const start = () => music.start().then(sync)
