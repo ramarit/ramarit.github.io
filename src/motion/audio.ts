@@ -6,41 +6,28 @@ import { createTrackPlayer, type Track, type TrackPlayer } from './tracks'
  * so it plays on across page swaps. Scenes ask for it with `soundtrack()`, which never creates
  * one: nothing makes a sound until the reader presses the sound button.
  *
- * It plays one of two sources: the live engine, or its pre-rendered tracks (tracks.ts). A phone
- * only ever gets the tracks; a desktop starts live and the deck's switch changes it.
+ * It plays one of two sources: the live engine, or its pre-rendered tracks (tracks.ts), which is
+ * what a phone gets (the live engine is too much for one).
  */
 export type Mode = 'live' | 'tracks'
 export interface Switchable extends Soundtrack {
   readonly mode: Mode
-  /** Whether this device may play live (a phone may not). */
-  readonly canLive: boolean
-  /** Changes the source; if one was playing, the other carries on (call from a gesture). */
-  setMode(mode: Mode): void
   readonly track: Track | null
   shuffle(): void
   back(): void
   onTrack(fn: (track: Track) => void): () => void
-  onMode(fn: (mode: Mode) => void): () => void
 }
 
-const KEY = 'soundtrack-mode'
 let instance: Switchable | null = null
 
 function createSwitchable(): Switchable {
-  const canLive = !window.matchMedia('(max-width: 699px)').matches
-  let mode: Mode = 'tracks'
-  try {
-    if (canLive && localStorage.getItem(KEY) !== 'tracks') mode = 'live'
-  } catch {
-    if (canLive) mode = 'live'
-  }
+  const mode: Mode = window.matchMedia('(max-width: 699px)').matches ? 'tracks' : 'live'
   let live: Soundtrack | null = null
   let tracks: TrackPlayer | null = null
   let volume = 0.8
   const noteFns = new Set<Parameters<Soundtrack['onNote']>[0]>()
   const hitFns = new Set<Parameters<Soundtrack['onHit']>[0]>()
   const trackFns = new Set<(track: Track) => void>()
-  const modeFns = new Set<(mode: Mode) => void>()
   // Each source is made when first needed, and its notes reach every listener.
   const wire = <T extends Soundtrack>(s: T): T => {
     s.volume = volume
@@ -61,20 +48,6 @@ function createSwitchable(): Switchable {
     get mode() {
       return mode
     },
-    canLive,
-    setMode(next: Mode) {
-      if (next === mode || (next === 'live' && !canLive)) return
-      const was = cur().playing
-      cur().stop()
-      mode = next
-      try {
-        localStorage.setItem(KEY, next)
-      } catch {
-        // private mode: just not remembered
-      }
-      if (was) void cur().start()
-      modeFns.forEach((fn) => fn(next))
-    },
     get track() {
       return mode === 'tracks' ? getTracks().track : null
     },
@@ -83,10 +56,6 @@ function createSwitchable(): Switchable {
     onTrack(fn) {
       trackFns.add(fn)
       return () => trackFns.delete(fn)
-    },
-    onMode(fn) {
-      modeFns.add(fn)
-      return () => modeFns.delete(fn)
     },
     start: () => cur().start(),
     stop: () => cur().stop(),

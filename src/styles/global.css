@@ -486,15 +486,7 @@ img {
   /* The loops give up their explainer to make room for the synth. */
   .deck-note {
     display: none;
-  }  /* Playing the tracks, the deck stands alone (no rack, no synth): a column of its own, larger. */
-  .deck.is-tracks {
-    --deck-w: min(46rem, calc(100vw - 8rem - var(--loops-w)), calc((100dvh - 10rem) * 1.5));
-  }
-  .deck.is-tracks .deck-main {
-    grid-template-columns: var(--deck-w);
-    width: var(--deck-w);
-  }
-}
+  }}
 .deck {
   /* Nothing can end up out of reach: if it all doesn't fit, the lightbox scrolls (down only:
      widths in vw count the scrollbar, which would otherwise make it scroll sideways too). */
@@ -668,33 +660,7 @@ img {
 .deck.is-tracks .deck-synth-unit.deck-synth-unit {
   display: none;
 }
-/* The switch between the two, under the deck. */
-.deck-mode-row {
-  margin: 0.4rem 0 0;
-  text-align: center;
-}
-.deck-mode {
-  padding: 0.45rem 0.9rem;
-  border: 1px solid #f2efe833;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  color: #f2efe8cc;
-  background: none;
-  cursor: pointer;
-}
-.deck-mode:hover {
-  border-color: #f2efe880;
-  color: #f2efe8;
-}
-.deck-mode:focus-visible {
-  outline: 2px solid var(--accent, #ffc14a);
-  outline-offset: 2px;
-}
 @media (max-width: 699px) {
-  .deck .deck-mode-row {
-    display: none;
-  }
   .deck .deck-phone-note {
     display: block;
     margin: 0.9rem auto 0;
@@ -1335,17 +1301,44 @@ img {
   padding: 0 calc(0.25 * var(--u));
   pointer-events: none;
 }
-.deck-readout-head,
-.deck-readout-hint {
+.deck-readout-head {
   font-size: clamp(7px, calc(0.2 * var(--u)), 11px);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #a9a6a0;
 }
-.deck-readout-hint {
-  letter-spacing: 0.06em;
-  text-transform: none;
+/* One button per voice, lit in its colour when it's the one the keys play. */
+.deck-readout-picks {
+  display: flex;
+  gap: calc(0.08 * var(--u));
+  margin-top: calc(0.06 * var(--u));
+}
+.deck-readout-pick {
+  flex: 1;
+  min-width: 0;
+  padding: calc(0.07 * var(--u)) 0;
+  border: 1px solid #f2efe826;
+  border-radius: calc(0.08 * var(--u));
+  font-size: clamp(7px, calc(0.19 * var(--u)), 11px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: #8d8a84;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.deck-readout-pick:hover {
+  border-color: color-mix(in oklab, var(--c) 60%, transparent);
+  color: #d6d3cc;
+}
+.deck-readout-pick[aria-pressed='true'] {
+  border-color: var(--c);
+  color: var(--c);
+  background: color-mix(in oklab, var(--c) 14%, transparent);
+}
+.deck-readout-pick:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: 1px;
 }
 .deck-readout-voice {
   font-size: clamp(14px, calc(0.75 * var(--u)), 34px);

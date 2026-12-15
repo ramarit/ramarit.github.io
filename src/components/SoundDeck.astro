@@ -291,11 +291,18 @@ const CABLES = [
         return (
           <div class={`deck-synth-body is-${id}`} style={`--dw:${dw};--dh:${DH}`}>
             <img class="deck-img" data-src={img} alt="" width={w} height={h} decoding="async" />
-            <!-- The display: which voice the keys play (the voice its Keys cable is patched into). -->
-            <div class="deck-readout" style={dat(pad(lay.rack, -0.2))} aria-hidden="true">
-              <span class="deck-readout-head mono">Keys play</span>
-              <span class="deck-readout-voice" data-readout>Piano</span>
-              <span class="deck-readout-hint mono">Patch a voice's Keys jack to change</span>
+            <!-- The display: which voice the keys play (the voice its Keys cable is patched into), and a
+                 button for each, which re-patches the cable as its jack in the rack does. -->
+            <div class="deck-readout" style={dat(pad(lay.rack, -0.2))}>
+              <span class="deck-readout-head mono" aria-hidden="true">Keys play</span>
+              <span class="deck-readout-voice" data-readout aria-hidden="true">Piano</span>
+              <span class="deck-readout-picks" role="group" aria-label="Instrument the keys play">
+                {(['piano', 'vibes', 'cello', 'bass'] as const).map((v, k) => (
+                  <button type="button" class="deck-readout-pick mono" data-pick-voice={v} aria-pressed={v === 'piano' ? 'true' : 'false'} aria-keyshortcuts={String(k + 1)} style={`--c: var(--v-${v})`}>
+                    {v}
+                  </button>
+                ))}
+              </span>
             </div>
             <span class="deck-synth-jack" data-synth-jack style={dat([lay.jack[0] - 0.2, lay.jack[1] - 0.2, 0.4, 0.4])} />
             <span class="deck-synth-jack-label mono" aria-hidden="true" style={dat([lay.jack[0] - 0.5, lay.jack[1] - 0.6, 1, 0.3])}>Keys</span>
@@ -370,11 +377,6 @@ const CABLES = [
     <p class="deck-note">
       Every note repeats on its own cycle, so the music drifts and never quite repeats. Click a ring to change
       its instrument.
-    </p>
-    <!-- The source: the live engine (the rack and synth), or its pre-rendered tracks. Here, in the
-         loops' column, so the deck and its rack keep their height. -->
-    <p class="deck-mode-row">
-      <button type="button" class="deck-mode mono" data-deck-mode aria-pressed="false">Play the tracks instead</button>
     </p>
   </aside>
 </dialog>

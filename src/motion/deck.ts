@@ -38,6 +38,8 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   let patched: VoiceName = 'piano'
   const chosen = (): VoiceName[] => [patched]
   const keysJacks = [...dialog.querySelectorAll<HTMLButtonElement>('[data-keys-jack]')]
+  // The same choice on the synth's own screen: one button per voice.
+  const picks = [...dialog.querySelectorAll<HTMLButtonElement>('[data-pick-voice]')]
   const readouts = [...dialog.querySelectorAll<HTMLElement>('[data-readout]')]
   const synthJacks = [...dialog.querySelectorAll<HTMLElement>('[data-synth-jack]')]
   const cableSvg = dialog.querySelector<SVGSVGElement>('[data-keys-cable]')
@@ -49,6 +51,7 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   let move: { from: [number, number]; t0: number } | null = null
   const showPatch = () => {
     keysJacks.forEach((j) => j.setAttribute('aria-pressed', String(j.dataset.keysJack === patched)))
+    picks.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pickVoice === patched)))
     for (const r of readouts) {
       r.textContent = NAMES[patched]
       r.style.setProperty('--c', `var(--v-${patched})`)
@@ -56,16 +59,16 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     cableSvg?.style.setProperty('--c', `var(--v-${patched})`)
   }
   let cableEnd: [number, number] | null = null
-  keysJacks.forEach((j) =>
-    j.addEventListener('click', () => {
-      const v = j.dataset.keysJack as VoiceName
-      if (v === patched) return
-      if (cableEnd && !still) move = { from: cableEnd, t0: performance.now() }
-      patched = v
-      showPatch()
-      if (music.playing) strike(0)
-    }),
-  )
+  // From a jack, the screen or a number key, the cable re-patches the same way.
+  const repatch = (v: VoiceName) => {
+    if (v === patched) return
+    if (cableEnd && !still) move = { from: cableEnd, t0: performance.now() }
+    patched = v
+    showPatch()
+    if (music.playing) strike(0)
+  }
+  keysJacks.forEach((j) => j.addEventListener('click', () => repatch(j.dataset.keysJack as VoiceName)))
+  picks.forEach((b) => b.addEventListener('click', () => repatch(b.dataset.pickVoice as VoiceName)))
   showPatch()
   // Where an element's centre is, in the dialog's scrolled content.
   const centre = (el: Element): [number, number] => {
@@ -280,11 +283,9 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   })
   showStyle()
 
-  // The tracks (always, on a phone): Back and Shuffle on the keys, Shuffle labelled with the
-  // track playing; a switch under the deck changes between them and the live engine.
+  // A phone plays the tracks: Back and Shuffle on the keys, Shuffle labelled with the track playing.
   const trackName = dialog.querySelector<HTMLElement>('[data-track-name]')
   const shuffleKey = dialog.querySelector<HTMLButtonElement>('[data-tracks-shuffle]')
-  const modeSwitch = dialog.querySelector<HTMLButtonElement>('[data-deck-mode]')
   const showTrack = () => {
     const t = music.track
     if (trackName) trackName.textContent = t ? (t.short ?? t.name) : 'Shuffle'
@@ -294,27 +295,14 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
     const tracks = music.mode === 'tracks'
     dialog.classList.toggle('is-tracks', tracks)
     if (tracks) setSynth(false)
-    if (modeSwitch) {
-      modeSwitch.textContent = tracks ? 'Back to the live rack' : 'Play the tracks instead'
-      modeSwitch.setAttribute('aria-pressed', String(tracks))
-    }
     showTrack()
   }
   music.onTrack(showTrack)
-  music.onMode(() => {
-    showMode()
-    sync()
-  })
   dialog.querySelector('[data-tracks-back]')?.addEventListener('click', () => music.back())
   shuffleKey?.addEventListener('click', () => {
     music.shuffle()
     if (!music.playing) void start()
     track('deck_shuffle')
-  })
-  modeSwitch?.addEventListener('click', () => {
-    music.setMode(music.mode === 'tracks' ? 'live' : 'tracks')
-    if (music.mode === 'live') setSynth(synthChosen ?? roomy.matches)
-    track('deck_mode', { mode: music.mode })
   })
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
   const rackFrame = (dt: number, level: number) => {
@@ -380,6 +368,12 @@ export function setupDeck(track: (event: string, props?: Record<string, unknown>
   )
   dialog.addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !dialog.classList.contains('is-synth')) return
+    // 1–4 pick the voice, as the screen's buttons do.
+    const n = '1234'.indexOf(e.key)
+    if (n >= 0 && !(e.target as Element).closest('[role="slider"]')) {
+      e.preventDefault()
+      return repatch(VOICES[n])
+    }
     const i = KEYMAP.indexOf(e.key.toLowerCase())
     if (i < 0 || (e.target as Element).closest('[role="slider"]')) return
     e.preventDefault()
