@@ -382,80 +382,93 @@ img {
   }
 }
 
-/* ── The tape in the corner: a quiet chip while the music plays; it opens the deck ── */
+/* ── The tape in the corner: while the music plays it peeks up from the bottom edge, label and
+   the tops of its reels showing; a hover lifts it, a press opens the deck ── */
 .cassette {
+  --peek: 52%;
   position: fixed;
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: max(1rem, env(safe-area-inset-bottom));
+  right: max(1.5rem, env(safe-area-inset-right));
+  bottom: 0;
   z-index: 55;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  height: 2.25rem;
-  padding: 0 0.85rem 0 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--bg) 82%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  width: clamp(6.5rem, 10vw, 8.5rem);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink-soft);
   cursor: pointer;
-  transform: translateY(0.5rem);
-  opacity: 0;
+  transform: translateY(105%);
   visibility: hidden;
   transition:
-    transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 0.3s,
-    color 0.2s,
-    border-color 0.2s,
-    visibility 0s 0.4s;
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 0.25s,
+    visibility 0s 0.5s;
 }
 :root[data-sound='on'] .cassette {
-  transform: none;
-  opacity: 1;
+  transform: translateY(var(--peek));
   visibility: visible;
   transition:
-    transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 0.3s,
-    color 0.2s,
-    border-color 0.2s;
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 0.25s;
 }
-.cassette:hover,
-.cassette:focus-visible {
+:root[data-sound='on'] .cassette:hover,
+:root[data-sound='on'] .cassette:focus-visible {
+  --peek: 14%;
   color: var(--ink);
-  border-color: color-mix(in oklab, var(--ink) 35%, transparent);
 }
 .cassette:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+  border-radius: 5px;
 }
-.cassette-reels {
-  width: 2.1rem;
+.cassette svg {
+  display: block;
+  width: 100%;
   height: auto;
-  overflow: visible;
 }
-.cassette-reels circle,
-.cassette-reels path {
+.cassette-shell {
+  fill: var(--bg-raised);
+  stroke: var(--line);
+}
+.cassette-label {
+  fill: color-mix(in oklab, var(--ink) 6%, var(--bg-raised));
+  stroke: var(--line);
+}
+.cassette-rule,
+.cassette-reel circle,
+.cassette-reel path {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.1;
+  stroke-width: 0.9;
   stroke-linecap: round;
 }
-.cassette-tape {
+.cassette-rule {
+  opacity: 0.35;
+}
+.cassette-name,
+.cassette-side {
+  font: 500 5.5px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: currentColor;
+}
+.cassette-side {
   opacity: 0.5;
 }
+.cassette-window {
+  fill: var(--bg);
+  stroke: var(--line);
+}
+.cassette-foot {
+  fill: color-mix(in oklab, var(--ink) 4%, var(--bg-raised));
+  stroke: var(--line);
+}
 .cassette-reel {
-  animation: cassette-turn 3s linear infinite;
+  animation: cassette-turn 3.2s linear infinite;
 }
 @keyframes cassette-turn {
   to {
     transform: rotate(360deg);
   }
-}
-.cassette-name {
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 /* The open deck covers it; printed pages don't need it. */
 :root:has(.deck[open]) .cassette {
@@ -472,7 +485,7 @@ img {
   }
   .cassette,
   :root[data-sound='on'] .cassette {
-    transition: none;
+    transition: color 0.25s;
   }
 }
 
