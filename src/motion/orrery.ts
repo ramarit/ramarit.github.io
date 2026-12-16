@@ -72,9 +72,9 @@ export function createOrrery(canvas: HTMLCanvasElement, readout: HTMLElement | n
   const describe = (ring: Ring) => {
     const first = views[ring.loops[0]]
     if (ring.take < 0)
-      return `${first.note} · ${cap(first.voice)} · every ${first.period.toFixed(1)} s${first.active ? '' : ' · resting'}`
+      return `${first.note} · ${cap(first.voice)} · ${first.period.toFixed(1)} s${first.active ? '' : ' · resting'}`
     const voices = [...new Set(ring.loops.map((i) => cap(views[i].voice)))].join(' + ')
-    return `Your loop · ${ring.loops.length} ${ring.loops.length === 1 ? 'note' : 'notes'} · ${voices} · every ${first.period.toFixed(1)} s`
+    return `Your loop · ${ring.loops.length} ${ring.loops.length === 1 ? 'note' : 'notes'} · ${voices} · ${first.period.toFixed(1)} s`
   }
   const playing = () => rings.filter((r) => views[r.loops[0]]?.active).length
   const read = () => {

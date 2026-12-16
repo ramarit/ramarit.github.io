@@ -609,6 +609,8 @@ img {
 .deck-orrery {
   position: relative;
   width: 100%;
+  /* Never wider than the column: its contents don't get to size it (the rings would grow). */
+  min-width: 0;
 }
 .deck-orrery canvas {
   display: block;
@@ -621,6 +623,9 @@ img {
   min-height: 1.3em;
   line-height: 1.3;
   white-space: nowrap;
+  /* A narrow column cuts a long one short rather than widening. */
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin: 0.4rem 0 0;
   font-size: 0.72rem;
   letter-spacing: 0.04em;
